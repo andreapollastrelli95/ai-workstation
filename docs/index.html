@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="it"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.supabase.co https://generativelanguage.googleapis.com; style-src 'self'; script-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f1420">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AI Workstation">
+<title>AI Workstation</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><b>AI Workstation</b><span class="sp"></span><button id="newBtn" class="hide">↻ Nuova</button><button id="setBtn" class="hide">⚙</button></header>
+<main>
+<div id="msg" class="card hide"></div>
+
+<section id="auth" class="card hide">
+ <h2>Entra</h2><p class="dim">Ognuno ha il suo account e vede solo i propri dispositivi.</p>
+ <input id="email" type="email" placeholder="E-mail" autocomplete="username">
+ <input id="password" type="password" placeholder="Password (almeno 8 caratteri)" autocomplete="current-password">
+ <div class="row"><button id="login" class="primary">Accedi</button><button id="signup">Crea account</button></div>
+</section>
+
+<section id="chatPage" class="hide">
+ <div class="row" id="targets"><button data-t="auto">Automatico</button><button data-t="pc">Sul PC</button><button data-t="phone">Su questo telefono</button></div>
+ <div class="dim" id="pcState"></div>
+ <div id="thread"></div>
+ <div id="confirm" class="card hide"><h3>Il PC chiede il permesso</h3><b id="ctitle"></b><div id="cdetail" class="pre"></div><div class="row"><button id="yes" class="primary">Autorizza</button><button id="no">Nega</button></div></div>
+ <div id="actions"></div>
+</section>
+
+<section id="settings" class="card hide">
+ <h2>Impostazioni</h2>
+ <label>Il mio PC</label><select id="device"></select>
+ <label>Codice di abbinamento (sul PC: Impostazioni › Telefono › Mostra il codice)</label><input id="code" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX">
+ <label>Chiave Gemini per le azioni sul telefono (facoltativa, resta solo qui)</label><input id="gkey" type="password" autocomplete="off">
+ <div class="row"><button id="save" class="primary">Salva</button><button id="logout">Esci dall'account</button></div>
+ <h3>Cosa può fare sul telefono</h3>
+ <p class="dim">Il sistema operativo non permette a nessuna app web di controllare il telefono. Questa app prepara l'azione (chiamata, messaggio, e-mail, mappa, ricerca, evento in calendario, copia, condivisione, Comando Rapido su iPhone) e la esegui tu con un tocco.</p>
+ <h3>Installare l'app</h3>
+ <p class="dim">iPhone (Safari): Condividi › Aggiungi alla schermata Home. Android (Chrome): menu ⋮ › Installa app.</p>
+</section>
+</main>
+<footer id="composer" class="hide">
+ <textarea id="text" rows="2" placeholder="Es. «sul PC controlla la stampante» oppure «sul telefono chiama 333…»"></textarea>
+ <button id="send" class="primary">Invia</button><button id="stop" class="stop hide">STOP</button>
+</footer>
+<script src="config.js"></script>
+<script src="phone.js"></script>
+<script src="app.js"></script>
+</body></html>

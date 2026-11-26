@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Workstation</title><link rel="icon" href="/icon.ico">
+<style>
+:root{--bg:#0f1420;--card:#181f30;--line:#2a344d;--text:#e8ecf5;--dim:#93a0bd;--acc:#4f8cff;--bad:#d93d3d;--ok:#35b27a;--warn:#e6a93a}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+header b{font-size:17px;cursor:pointer}header .sp{flex:1}main{max-width:900px;margin:0 auto;padding:24px}
+button,select,input,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--acc)}button:disabled{opacity:.45;cursor:default}
+.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}.stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700}
+textarea,input[type=text],input[type=password],input[type=number],.full{width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-top:20px}
+.tile{text-align:left;padding:18px;min-height:92px}.tile.on{border-color:var(--acc);background:#1d2a47}.tile small{display:block;color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:16px}
+h1{margin:0}h3{margin:0 0 8px;font-size:14px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}.dim{color:var(--dim)}
+.badge{border:1px solid var(--line);border-radius:99px;padding:2px 12px;font-size:13px}
+.ev{padding:5px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}.ev time{color:var(--dim);font-size:13px}
+.ev.errore,.ev.bloccato,.ev.stop,.ev.negato{color:#ff9a9a}.ev.conferma{color:var(--warn)}
+#confirm{border-color:var(--warn)}pre{white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:320px;overflow:auto;background:#0b0f19;padding:10px;border-radius:8px}
+#result{white-space:pre-wrap}.turn{white-space:pre-wrap;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}.turn.tu{margin-left:15%;background:#1d2a47}.turn.ai{margin-right:5%}#cdetail{white-space:pre-wrap;word-break:break-word;margin-top:8px;max-height:260px;overflow:auto}.hide{display:none!important}label{display:block;margin-top:12px;color:var(--dim)}
+.h{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid var(--line);padding:5px 8px;text-align:left}td input{width:64px!important;padding:2px 6px}
+.q{margin-top:12px}.q label{margin-top:4px;color:var(--text)}.right{color:var(--ok)}.wrong{color:#ff9a9a}
+</style></head><body>
+<header><b onclick="go('home')">AI Workstation</b><span class="badge" id="model">modello: —</span><span class="sp"></span>
+<select id="active" title="Progetto attivo" onchange="setActive(this.value)"></select>
+<button class="stop hide" id="stopTop" onclick="stop()">■ STOP</button><button onclick="go('home')">Home</button><button onclick="go('settings')">⚙ Impostazioni</button></header>
+<main>
+<div id="msg" class="card hide" style="white-space:pre-wrap"></div>
+
+<section id="home"><h1>AI WORKSTATION</h1><div class="dim">La tua intelligenza artificiale personale.</div><div class="grid" id="tiles"></div></section>
+
+<section id="work" class="hide">
+ <h1 id="title"></h1><div class="dim" id="subtitle"></div>
+ <div class="card hide" id="autoCard"><h3>Le tue automazioni</h3><div id="autoList"></div>
+  <h3 style="margin-top:16px">Nuova o modifica</h3><input type="text" id="autoTitle" placeholder="Nome"><textarea id="autoSteps" rows="4" placeholder="Un passo per riga, es.&#10;Elenca i file in Download&#10;Crea un riepilogo in Documenti/riepilogo.txt" style="margin-top:8px"></textarea>
+  <div class="row"><button onclick="saveAuto()">Salva automazione</button><button onclick="clearAuto()">Svuota</button></div></div>
+ <div class="card">
+  <textarea id="req" rows="3"></textarea>
+  <div id="fields"></div>
+  <div class="row" id="examples"></div>
+  <div class="row"><button class="primary" id="go" onclick="start()">AVVIA</button><button class="stop" id="stopBtn" onclick="stop()" disabled>■ STOP</button>
+   <button id="resume" class="hide" onclick="resume()">Riprendi</button><button id="refresh" onclick="newSession()" title="Azzera la schermata per una nuova richiesta (la cronologia resta)">&#8635; Nuova richiesta</button><span style="flex:1"></span>
+   <span class="badge" id="mode"></span><span class="badge" id="status">pronto</span></div>
+  <div class="dim" id="hk" style="font-size:13px;margin-top:6px"></div>
+ </div>
+ <div class="card hide" id="confirm"><h3>Serve la tua autorizzazione</h3><b id="ctitle"></b><div id="cdetail"></div>
+  <div class="row"><button class="primary" onclick="answer(true)">Autorizza</button><button onclick="answer(false)">Nega</button></div></div>
+ <div class="card hide" id="planCard"><h3>Piano</h3><ol id="plan"></ol></div>
+ <div class="card hide" id="chatCard"><h3>Conversazione</h3><div id="chat"></div></div>
+ <div class="card hide" id="resCard"><h3>Risultato</h3><div class="dim" id="who" style="font-size:13px;margin-bottom:6px"></div><div id="result"></div>
+  <div class="row"><button onclick="copyText(shown.result)">Copia</button><select id="sendTo"></select><button onclick="sendResult()">Invia al modulo</button></div>
+  <div class="row"><select id="format"><option value="docx">Word (.docx)</option><option value="pdf">PDF</option><option value="md">Markdown (.md)</option></select><button onclick="saveDoc()">Salva in Documenti</button>
+   <select id="toProject"></select><button onclick="linkProject()">Collega al progetto</button></div></div>
+ <div class="card hide" id="replyCard"><h3>Rispondi</h3>
+  <textarea id="reply" rows="2" placeholder="Rispondi, correggi o chiedi di continuare… (Invio per inviare, non scrivere password)"></textarea>
+  <div class="row"><button class="primary" id="send" onclick="sendReply()">Invia</button><button onclick="quick('Sì, procedi.')">Sì, procedi</button><button onclick="quick('Non ha funzionato: controlla di nuovo cosa è successo e prova in un altro modo.')">Non ha funzionato</button><button onclick="quick('Fatto, continua.')">Fatto, continua</button><span class="dim" id="replyHint"></span></div></div>
+ <div class="card hide" id="matrixCard"><h3>Matrice di decisione (totali calcolati dall'app; puoi cambiare pesi e voti)</h3><div id="matrix"></div><div class="row"><button onclick="keep('matrice-modificata.csv',matrixCsv())">Salva la matrice negli Artefatti</button></div></div>
+ <div class="card hide" id="quizCard"><h3>Verifica</h3><div id="quiz"></div><div class="row"><button onclick="keep('esito-quiz.md',quizReport())">Salva il mio esito negli Artefatti</button></div></div>
+ <div class="card hide" id="undoCard"><h3>Modifiche ai file</h3><div id="undoText"></div><div class="row"><button id="undo" onclick="undo()">Annulla modifiche (Rollback)</button></div></div>
+ <div class="card hide" id="artCard"><h3>Artefatti di questa attività</h3><div id="arts"></div></div>
+ <div class="card hide" id="galleryCard"><h3>Tutti gli artefatti</h3><div id="gallery"></div>
+  <div class="row"><input type="text" id="newName" placeholder="nome.md" style="width:220px"><button onclick="newArt()">Nuovo artefatto vuoto</button></div></div>
+ <div class="card hide" id="editorCard"><h3 id="editorName"></h3><div id="preview"></div>
+  <details><summary class="dim">Modifica</summary><textarea id="editor" rows="14" style="font-family:Consolas,monospace"></textarea><div class="row"><button onclick="saveArt()">Salva come nuova versione</button></div></details>
+  <div class="row"><button onclick="copyText($('editor').value)">Copia</button><a id="export" style="color:var(--acc)">Esporta</a></div></div>
+ <div class="card hide" id="evCard"><h3>Cosa sta facendo</h3><div id="events"></div>
+  <details id="tech" ontoggle="loadAudit()"><summary class="dim">Dettagli tecnici</summary><pre id="techText"></pre><h3>Registro di controllo</h3><pre id="auditText"></pre></details></div>
+ <div class="card"><h3>Cronologia</h3><div id="history" class="dim">Nessuna attività.</div></div>
+</section>
+
+<section id="projects" class="hide"><h1>I miei Progetti</h1><div class="dim">Il progetto attivo (in alto) dà il suo contesto a tutti i moduli.</div>
+ <div class="card"><h3>Nuovo progetto</h3><input type="text" id="pName" placeholder="Nome"><textarea id="pDesc" rows="2" placeholder="Descrizione, obiettivo, contesto" style="margin-top:8px"></textarea><div class="row"><button class="primary" onclick="createProject()">Crea</button></div></div>
+ <div class="card"><h3>Progetti</h3><div id="pList"></div></div>
+ <div class="card hide" id="pDetail"></div>
+ <div class="card"><h3>Memoria (la scrivi solo tu; viene inviata al modello insieme alle richieste)</h3><div id="memList"></div>
+  <div class="row"><input type="text" id="memText" placeholder="Es. Rispondimi in modo breve" style="flex:1;width:auto"><button onclick="addMemory()">Ricorda</button></div></div>
+</section>
+
+<section id="settings" class="hide"><h1>Impostazioni</h1>
+ <div class="card"><h3>Telefono</h3><div class="dim">Collega questo PC al tuo account per usarlo dalla PWA. Resta attivo solo finché l'app è in esecuzione. Richieste e risultati fatti dal telefono passano da Supabase.</div>
+  <div id="remoteState" class="row"></div>
+  <div id="remoteLogin"><input type="text" id="remoteEmail" placeholder="E-mail del tuo account" autocomplete="off" style="margin-top:8px"><input type="password" id="remotePassword" placeholder="Password (non viene salvata)" autocomplete="off" style="margin-top:8px"><div class="row"><button class="primary" onclick="remoteConnect()">Collega questo PC</button></div></div>
+  <div id="remoteLinked" class="row hide"><button onclick="remoteCode()">Mostra il codice di abbinamento</button><button onclick="remoteOff()">Scollega</button></div>
+  <pre id="remoteCodeBox" class="hide" style="font-size:18px"></pre></div>
+ <div class="card">
+  <label>Provider AI</label><select id="provider" class="full"><option value="lmstudio">LM Studio — locale, i dati restano sul PC</option><option value="gemini">Gemini API — richieste e risultati vengono inviati a Google</option></select>
+  <label>Modello LM Studio</label><input type="text" id="lmstudio_model">
+  <label>Chiave Gemini <span id="keyState"></span></label><input type="password" id="gemini_key" placeholder="Incolla una nuova chiave (salvata cifrata)" autocomplete="off">
+  <label>Modello Gemini (auto = scelta automatica)</label><input type="text" id="gemini_model">
+  <label>Autonomia</label><select id="smode" class="full"><option value="prudente">Prudente — conferma ogni modifica</option><option value="normale">Normale — conferma le operazioni importanti</option><option value="autonomo">Autonomo limitato — sequenze più lunghe, stesse conferme obbligatorie</option></select>
+  <label><input type="checkbox" id="vision"> Consenti di inviare a Gemini l'immagine della finestra su cui lavora (di norma si invia solo testo)</label>
+  <label><input type="checkbox" id="fallback_local"> Se Gemini non risponde, continua con LM Studio sul PC (lento)</label>
+  <label>Massimo azioni per attività</label><input type="number" id="max_actions">
+  <label>Tempo massimo in secondi</label><input type="number" id="max_seconds">
+  <label>Cartelle autorizzate (una per riga)</label><textarea id="folders" rows="4"></textarea>
+  <div class="row"><button class="primary" onclick="saveSettings()">Salva</button><button onclick="testProvider()">Salva e prova il collegamento</button><button onclick="quit()">Chiudi AI Workstation</button></div>
+ </div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
+let token=location.hash.slice(1)||sessionStorage.t||'';if(token){sessionStorage.t=token;history.replaceState(null,'','/')}
+let state={},lastKey='',pendingId='',shown=null,extraKey='',viewing=null,mod='computer',editing=null,editingAuto=0;
+async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'X-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error);return d}
+function say(text,bad){const m=$('msg');m.textContent=text;m.style.borderColor=bad?'var(--bad)':'var(--ok)';m.classList.remove('hide');clearTimeout(say.t);say.t=setTimeout(()=>m.classList.add('hide'),9000);scrollTo(0,0)}
+const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){say(e.message==='Failed to fetch'?'AI Workstation non è in esecuzione: riaprila dal Desktop.':e.message,true)}};
+const copyText=guard(async t=>{await navigator.clipboard.writeText(t);say('Copiato.')});
+
+const M={
+ computer:{n:'Computer Use',d:'Usa il PC al posto tuo e verifica il risultato.',p:'Es. Controlla se la mia stampante funziona',ex:['Controlla se la stampante funziona','Controlla lo stato generale del computer','Apri Blocco Note e scrivi una lista della spesa','Cerca le previsioni meteo di domani a Roma']},
+ prompt:{n:'Generatore di Prompt Eccellenti',d:'Da un’idea grezza a un prompt strutturato, con varianti.',p:'Scrivi la richiesta così come ti viene',f:[['audience','Per chi o per cosa serve (facoltativo)']],ex:['Voglio un piano di allenamento per ricominciare a correre']},
+ artifacts:{n:'Artefatti',d:'Crea, rivedi, modifica ed esporta testi, codice, pagine, tabelle.',p:'Es. Una tabella CSV delle spese mensili di casa'},
+ documents:{n:'Lavoro & Documenti',d:'Legge, riassume, estrae e crea documenti nelle cartelle autorizzate (anche PDF e DOCX).',p:'Es. Riassumi il documento e crea un report in Word',f:[['files','File o cartella (es. Documenti/contratto.pdf)']]},
+ code:{n:'Crea Software',d:'Sviluppa in una cartella di progetto: legge, modifica, esegue i test (con la tua conferma) e corregge.',p:'Cosa devo costruire o correggere?',f:[['folder','Cartella del progetto (deve esistere, es. Documenti/mio-progetto)']]},
+ research:{n:'Ricerca Web',d:'Cerca, legge le pagine e sintetizza citando le fonti realmente aperte.',p:'Cosa vuoi sapere?'},
+ team:{n:'Team AI',d:'Analista, Esecutore e Revisore lavorano sullo stesso compito.',p:'Il compito per il team',check:['economy','Risparmia quota: una sola chiamata per i tre ruoli']},
+ decisions:{n:'Analisi & Decisioni',d:'Confronta opzioni con criteri pesati, rischi e scenari.',p:'Che decisione devi prendere?',f:[['options','Opzioni (facoltativo, separate da ;)'],['criteria','Criteri e pesi (facoltativo, es. costo 5; tempo 3)']]},
+ automations:{n:'Automazioni',d:'Procedure ripetibili: le salvi, controlli i passi e le esegui. Le azioni sensibili chiedono sempre conferma.',p:'Nota per questa esecuzione (facoltativa)'},
+ learn:{n:'Impara & Formazione',d:'Percorsi, spiegazioni, schemi e quiz sull’argomento che vuoi.',p:'Argomento (es. le basi della fotografia)',f:[['level','Livello (principiante, intermedio, avanzato)'],['mode','Attività',['Percorso di studio','Spiegazione progressiva','Schema riassuntivo','Quiz di 5 domande']]]},
+ projects:{n:'I miei Progetti',d:'Progetti con note, file, attività e memoria.'}};
+const ORDER=['computer','prompt','artifacts','documents','code','research','team','decisions','automations','learn','projects'];
+for(const id of ORDER){const b=el('button',{className:'tile on',onclick:()=>go(id)},el('strong',{textContent:M[id].n.toUpperCase()}),el('small',{textContent:M[id].d}));$('tiles').append(b)}
+for(const id of ORDER.filter(i=>!['projects','automations'].includes(i)))$('sendTo').append(el('option',{value:id,textContent:M[id].n}));
+
+function go(id){
+ const page=id==='home'||id==='settings'||id==='projects'?id:'work';
+ for(const s of ['home','work','projects','settings'])$(s).classList.toggle('hide',s!==page);
+ if(id==='settings')loadSettings();if(id==='projects')loadProjects();
+ if(page!=='work')return;
+ if(mod!==id){viewing=null;extraKey='';shown=null;$('req').value='';clearPanel()}
+ mod=id;const m=M[id];$('title').textContent=m.n;$('subtitle').textContent=m.d;$('req').placeholder=m.p;
+ const values=Object.fromEntries([...$('fields').querySelectorAll('[data-f]')].map(x=>[x.dataset.f,x.value]));
+ $('fields').replaceChildren(...(m.f||[]).map(([key,label,opts])=>{const input=opts?el('select',{className:'full'},...opts.map(o=>el('option',{textContent:o}))):el('input',{type:'text'});input.dataset.f=key;if(values[key])input.value=values[key];return el('label',{textContent:label},input)}));
+ if(m.check)$('fields').append(el('label',{},el('input',{type:'checkbox',id:m.check[0]}),' '+m.check[1]));
+ $('examples').replaceChildren(...(m.ex||[]).map(x=>el('button',{className:'badge',textContent:x,onclick:()=>{$('req').value=x;$('req').focus()}})));
+ $('autoCard').classList.toggle('hide',id!=='automations');$('galleryCard').classList.toggle('hide',id!=='artifacts');$('go').classList.toggle('hide',id==='automations');
+ if(id==='automations')loadAutos();if(id==='artifacts')loadGallery();if(id==='code')prefillFolder();
+ loadHistory();poll().catch(()=>{})}
+
+function clearPanel(){for(const i of ['chatCard','replyCard','planCard','resCard','matrixCard','quizCard','undoCard','artCard','editorCard','evCard','resume'])$(i).classList.add('hide');$('status').textContent='pronto';$('history').textContent='Nessuna attività.'}
+async function launch(extra){viewing=null;$('editorCard').classList.add('hide');const fields=Object.fromEntries([...$('fields').querySelectorAll('[data-f]')].map(x=>[x.dataset.f,x.value]));
+ await api('/api/start',{module:mod,request:$('req').value,fields:{...fields,...extra},economy:$('economy')?$('economy').checked:false});await poll()}
+const start=guard(async()=>{if(!$('req').value.trim())return say('Scrivi prima cosa vuoi fare.',true);await launch()});
+let dismissed=sessionStorage.d||'';
+// azzera solo la schermata: l'attivita' resta in Cronologia
+function newSession(){if(state.running)return say('C\'e\' un\'attivita\' in corso: premi prima STOP.',true);
+ dismissed=sessionStorage.d=(state.task&&state.task.id)||'';viewing=null;shown=null;extraKey='';chatKey='';
+ $('req').value='';$('reply').value='';$('fields').querySelectorAll('input[data-f]').forEach(i=>i.value='');if($('economy'))$('economy').checked=false;
+ clearPanel();$('msg').classList.add('hide');loadHistory();if(mod==='code')prefillFolder();scrollTo(0,0);$('req').focus()}
+const stop=guard(async()=>{await api('/api/stop',{});await poll()});
+const resume=guard(async()=>{viewing=null;await api('/api/start',{resume:$('resume').dataset.id});await poll()});
+const answer=guard(async ok=>{$('confirm').classList.add('hide');await api('/api/confirm',{id:pendingId,approved:ok});await poll()});
+$('req').addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='Enter'&&mod!=='automations')start()});
+
+// testo del modello: solo nodi di testo, nessun HTML interpretato
+function pretty(box,text){box.replaceChildren(...text.replace(/^#{1,4} +(.*)$/gm,'**$1**').replace(/^(\s*)[*-] +/gm,'$1• ').split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).map(x=>x.startsWith('**')&&x.endsWith('**')&&x.length>4?el('b',{textContent:x.slice(2,-2)}):x.startsWith('`')&&x.endsWith('`')&&x.length>2?el('code',{textContent:x.slice(1,-1)}):document.createTextNode(x)))}
+function jsonBlock(text,key){for(const m of text.matchAll(/```json[^\n]*\n([\s\S]*?)```/g)){try{const d=JSON.parse(m[1].replace(/^(nome|name)=.*\n/,''));if(Array.isArray(d[key]))return {data:d,raw:m[0]}}catch(e){}}return null}
+let matrixCsv=()=>'',quizReport=()=>'';
+const keep=guard(async(name,content)=>{if(!content)return say('Prima completa la verifica.',true);const r=await api('/api/artifact_save',{id:shown.id,name,content});say('Salvato: '+name+' v'+r.version);loadArts(shown)});
+const saveDoc=guard(async()=>{const r=await api('/api/save_result',{id:shown.id,format:$('format').value,project:Number($('toProject').value)||0});say('Salvato in '+r.path)});
+const linkProject=guard(async()=>{if(!Number($('toProject').value))return say('Scegli un progetto (creane uno in I miei Progetti).',true);await api('/api/save_result',{id:shown.id,project:Number($('toProject').value)});say('Attività collegata al progetto.')});
+function renderMatrix(d){
+ const crit=d.criteri.map(c=>({n:String(c.nome),w:Number(c.peso)||1})),opts=d.opzioni.map(o=>({n:String(o.nome),why:String(o.motivo||''),s:crit.map((_,i)=>Number((o.punteggi||[])[i])||0)}));
+ const num=(obj,key)=>el('input',{type:'number',value:obj[key],min:0,max:10,oninput:e=>{obj[key]=Number(e.target.value)||0;totals()}});
+ const cells=opts.map(()=>el('td')),best=el('p');
+ matrixCsv=()=>{const q=v=>'"'+String(v).replace(/"/g,'""').replace(/^[=+@]/,"'$&")+'"';return [['Criterio','Peso',...opts.map(o=>o.n)],...crit.map((c,i)=>[c.n,c.w,...opts.map(o=>o.s[i])]),['Totale','',...cells.map(c=>c.textContent)]].map(r=>r.map(q).join(',')).join('\n')};
+ const totals=()=>{const tot=opts.map(o=>o.s.reduce((a,v,i)=>a+v*crit[i].w,0)/(crit.reduce((a,c)=>a+c.w,0)||1));tot.forEach((v,i)=>cells[i].textContent=v.toFixed(2));const top=Math.max(...tot);best.textContent='In testa: '+opts.filter((_,i)=>tot[i]===top).map(o=>o.n).join(', ')+' (media pesata '+top.toFixed(2)+' su 10)'};
+ $('matrix').replaceChildren(el('table',{},el('tr',{},el('th',{textContent:'Criterio'}),el('th',{textContent:'Peso'}),...opts.map(o=>el('th',{textContent:o.n,title:o.why}))),
+  ...crit.map((c,i)=>el('tr',{},el('td',{textContent:c.n}),el('td',{},num(c,'w')),...opts.map(o=>el('td',{},num(o.s,i))))),el('tr',{},el('th',{textContent:'Totale'}),el('td'),...cells)),best);totals()}
+function renderQuiz(d){
+ const boxes=d.domande.map((q,i)=>el('div',{className:'q'},el('b',{textContent:(i+1)+'. '+q.domanda}),...(q.scelte||[]).map((c,j)=>el('label',{},el('input',{type:'radio',name:'q'+i,value:j}),' '+c)),el('div')));
+ const score=el('b');quizReport=()=>score.textContent?'# Esito quiz\n\n'+score.textContent+'\n\n'+d.domande.map((q,i)=>`${i+1}. ${q.domanda}\n   ${boxes[i].lastChild.textContent}`).join('\n'):'';
+ $('quiz').replaceChildren(...boxes,el('div',{className:'row'},el('button',{textContent:'Controlla le risposte',onclick:()=>{let ok=0;d.domande.forEach((q,i)=>{const pick=boxes[i].querySelector('input:checked'),right=pick&&Number(pick.value)===Number(q.corretta),out=boxes[i].lastChild;ok+=right?1:0;out.className=right?'right':'wrong';out.textContent=(right?'Corretto. ':'Risposta giusta: '+q.scelte[q.corretta]+'. ')+(q.spiegazione||'')});score.textContent=`Punteggio: ${ok} su ${d.domande.length}`}}),score))}
+
+const undo=guard(async()=>{if(!confirm('Ripristinare i file com\'erano prima di questa attività?'))return;const r=await api('/api/rollback',{id:shown.id});say(r.report.join('\n'));shown.undo=0;$('undoCard').classList.add('hide');extraKey=''});
+const loadAudit=guard(async()=>{if(!$('tech').open||!shown)return;const r=await api('/api/audit?id='+shown.id);$('auditText').textContent=(r.intact?'Registro integro\n':'⚠ Registro alterato\n')+r.steps.map(s=>`${s.ts} ${s.tool} [${s.verdict}] ${s.ms} ms ${s.model}\n  ${s.params}\n  ${s.result.slice(0,200)}`).join('\n')});
+
+// --- artefatti ---
+function csvRows(text){const rows=[[]];let cell='',q=false;const sep=(text.split('\n')[0].match(/;/g)||[]).length>(text.split('\n')[0].match(/,/g)||[]).length?';':',';
+ for(let i=0;i<text.length;i++){const c=text[i];if(q){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else q=false}else cell+=c}else if(c==='"')q=true;else if(c===sep){rows.at(-1).push(cell);cell=''}else if(c==='\n'){rows.at(-1).push(cell.replace(/\r$/,''));cell='';rows.push([])}else cell+=c}
+ rows.at(-1).push(cell);return rows.filter(r=>r.join('').trim())}
+function renderPreview(name,content){const box=$('preview');box.replaceChildren();
+ if(/\.html?$/i.test(name)){const f=el('iframe');f.setAttribute('sandbox','');f.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'+content;f.style.cssText='width:100%;height:360px;background:#fff;border:0';box.append(f)}
+ else if(/\.csv$/i.test(name))box.append(el('table',{},...csvRows(content).slice(0,300).map((r,i)=>el('tr',{},...r.map(c=>el(i?'td':'th',{textContent:c}))))));
+ else if(/\.md$/i.test(name)){const d=el('div');d.style.whiteSpace='pre-wrap';pretty(d,content);box.append(d)}
+ else{let text=content;if(/\.json$/i.test(name))try{text=JSON.stringify(JSON.parse(content),null,2)}catch(e){}box.append(el('pre',{textContent:text}))}}
+function setExport(name,content){const a=$('export');a.href=URL.createObjectURL(new Blob([content],{type:'text/plain'}));a.download=/\.(html?|svg|js)$/i.test(name)?name+'.txt':name;a.textContent='Esporta '+name}
+const openArt=guard(async(id,name,v)=>{const r=await api(`/api/artifact?id=${id}&name=${encodeURIComponent(name)}&v=${v}`);editing={id,name};$('editorCard').classList.remove('hide');$('editorName').textContent=`${name} (v${v})`;$('editor').value=r.content;renderPreview(name,r.content);setExport(name,r.content)});
+const saveArt=guard(async()=>{const r=await api('/api/artifact_save',{id:editing.id,name:editing.name,content:$('editor').value});say('Salvata la versione v'+r.version);await openArt(r.id,editing.name,r.version);if(mod==='artifacts')loadGallery();if(shown&&shown.id===r.id)loadArts(shown)});
+const newArt=guard(async()=>{const name=$('newName').value.trim();if(!name)return say('Scrivi un nome, es. appunti.md',true);const r=await api('/api/artifact_save',{name,content:''});$('newName').value='';await loadGallery();await openArt(r.id,name,r.version);$('editorCard').querySelector('details').open=true});
+const versionButtons=(id,a)=>a.versions.map(v=>el('button',{textContent:`${a.name} v${v}`,onclick:()=>openArt(id,a.name,v)}));
+const loadArts=guard(async t=>{const list=await api('/api/artifacts?id='+t.id);$('artCard').classList.toggle('hide',!list.length);$('arts').replaceChildren(...list.flatMap(a=>versionButtons(t.id,a)))});
+const loadGallery=guard(async()=>{const list=await api('/api/artifacts_all');$('gallery').replaceChildren(...(list.length?list.map(a=>el('div',{className:'row'},el('span',{className:'dim',textContent:a.id.slice(6,8)+'/'+a.id.slice(4,6)}),...versionButtons(a.id,a))):[el('div',{className:'dim',textContent:'Ancora nessun artefatto.'})]))});
+
+// --- automazioni ---
+function clearAuto(){editingAuto=0;$('autoTitle').value='';$('autoSteps').value=''}
+const saveAuto=guard(async()=>{await api('/api/automations',{id:editingAuto||undefined,title:$('autoTitle').value,steps:$('autoSteps').value.split('\n')});clearAuto();await loadAutos();say('Automazione salvata.')});
+const loadAutos=guard(async()=>{const list=await api('/api/automations');$('autoList').replaceChildren(...(list.length?list.map(a=>el('details',{},el('summary',{textContent:a.title}),el('ol',{},...a.data.steps.map(s=>el('li',{textContent:s}))),el('div',{className:'row'},
+ el('button',{className:'primary run',textContent:'Esegui questi passi',onclick:guard(async()=>launch({automation:a.id}))}),
+ el('button',{textContent:'Modifica',onclick:()=>{editingAuto=a.id;$('autoTitle').value=a.title;$('autoSteps').value=a.data.steps.join('\n')}}),
+ el('button',{textContent:'Elimina',onclick:guard(async()=>{if(confirm('Eliminare questa automazione?')){await api('/api/automations',{delete:a.id});loadAutos()}})})))):[el('div',{className:'dim',textContent:'Nessuna automazione salvata.'})]))});
+
+// --- progetti e memoria ---
+async function refreshActive(){const [p,s]=await Promise.all([api('/api/projects'),api('/api/settings')]);$('toProject').replaceChildren(el('option',{value:0,textContent:'Scegli progetto'}),...p.active.map(x=>el('option',{value:x.id,textContent:x.name})));$('toProject').value=s.active_project||0;$('active').replaceChildren(el('option',{value:0,textContent:'Nessun progetto'}),...p.active.map(x=>el('option',{value:x.id,textContent:'Progetto: '+x.name})));$('active').value=s.active_project||0;return p}
+const setActive=guard(async id=>{await api('/api/settings',{active_project:Number(id)});$('active').value=id;say(Number(id)?'Progetto attivo impostato.':'Nessun progetto attivo.')});
+const createProject=guard(async()=>{const r=await api('/api/projects',{action:'create',name:$('pName').value,description:$('pDesc').value});$('pName').value=$('pDesc').value='';await api('/api/settings',{active_project:r.id});await loadProjects();await openProject(r.id)});
+const pAct=guard(async(id,body)=>{await api('/api/projects',{id,...body});await loadProjects();await openProject(id)});
+const loadProjects=guard(async()=>{const p=await refreshActive();$('pList').replaceChildren(...(p.active.length?p.active.map(x=>el('button',{className:'h',onclick:()=>openProject(x.id)},el('span',{textContent:x.name}),el('span',{className:'dim',textContent:x.created}))):[el('div',{className:'dim',textContent:'Nessun progetto.'})]),
+ ...p.archived.map(x=>el('div',{className:'row'},el('span',{className:'dim',textContent:'Archiviato: '+x.name}),el('button',{textContent:'Ripristina',onclick:()=>pAct(x.id,{action:'restore'})}))));loadMemory()});
+const openProject=guard(async id=>{const p=await api('/api/project?id='+id),box=$('pDetail');box.classList.remove('hide');
+ const name=el('input',{type:'text',value:p.name}),desc=el('textarea',{rows:3,value:p.description}),nt=el('input',{type:'text',placeholder:'Titolo nota'}),nb=el('textarea',{rows:3,placeholder:'Testo della nota'}),fp=el('input',{type:'text',placeholder:'File o cartella autorizzata, es. Documenti/preventivo.pdf'});
+ const btn=(t,f)=>el('button',{textContent:t,onclick:f});
+ box.replaceChildren(el('h3',{textContent:'Progetto'}),name,desc,el('div',{className:'row'},btn('Salva',()=>pAct(id,{action:'update',name:name.value,description:desc.value})),btn('Rendi attivo',()=>setActive(id)),btn('Archivia',guard(async()=>{await api('/api/projects',{id,action:'archive'});box.classList.add('hide');loadProjects()}))),
+  el('h3',{textContent:'Note',style:'margin-top:16px'}),...p.notes.map(n=>el('details',{},el('summary',{textContent:n.title+' · '+n.updated}),el('pre',{textContent:n.body}),btn('Elimina nota',()=>pAct(id,{action:'delnote',item:n.id})))),nt,nb,el('div',{className:'row'},btn('Aggiungi nota',()=>pAct(id,{action:'note',title:nt.value,body:nb.value}))),
+  el('h3',{textContent:'File collegati',style:'margin-top:16px'}),...p.files.map(f=>el('div',{className:'row'},el('span',{textContent:f.path}),btn('Scollega',()=>pAct(id,{action:'delfile',item:f.id})))),fp,el('div',{className:'row'},btn('Collega',()=>pAct(id,{action:'file',path:fp.value}))),
+  el('h3',{textContent:'Attività recenti',style:'margin-top:16px'}),...p.tasks.map(t=>el('button',{className:'h',onclick:()=>openTask(t.module,t.id)},el('span',{textContent:M[t.module].n+': '+t.request.slice(0,70)}),el('span',{className:'dim',textContent:t.status}))),
+  el('h3',{textContent:'Artefatti del progetto',style:'margin-top:16px'}),el('div',{className:'row'},...p.artifacts.map(a=>btn(a.name+' v'+a.versions[0],guard(async()=>{go('artifacts');await openArt(a.id,a.name,a.versions[0])})))))});
+const loadMemory=guard(async()=>{const list=await api('/api/memory');$('memList').replaceChildren(...list.map(m=>{const i=el('input',{type:'text',value:m.text,style:'flex:1;width:auto'});return el('div',{className:'row'},i,el('button',{textContent:'Salva',onclick:guard(async()=>{await api('/api/memory',{action:'update',id:m.id,text:i.value});say('Aggiornato.')})}),el('button',{textContent:'Dimentica',onclick:guard(async()=>{await api('/api/memory',{action:'delete',id:m.id});loadMemory()})}))}))});
+const addMemory=guard(async()=>{await api('/api/memory',{action:'add',text:$('memText').value});$('memText').value='';loadMemory()});
+
+const prefillFolder=guard(async()=>{const input=document.querySelector('[data-f=folder]'),id=Number($('active').value);if(!input||input.value||!id)return;const p=await api('/api/project?id='+id);const f=p.files.find(x=>!/\.[A-Za-z0-9]{1,5}$/.test(x.path));if(f)input.value=f.path});
+
+// --- attività ---
+const sendReply=guard(async()=>{const text=$('reply').value.trim();if(!text)return say('Scrivi un messaggio.',true);if(!shown)return;if(state.running&&state.task.id!==shown.id)return say('C\'è un\'altra attività in corso: fermala o attendi.',true);
+ await api('/api/reply',{id:shown.id,text});$('reply').value='';viewing=null;extraKey='';await poll()});
+function quick(text){$('reply').value=text;sendReply()}
+$('reply').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendReply()}});
+let chatKey='';
+function showChat(t){
+ const turns=t.chat||[];$('chatCard').classList.toggle('hide',!turns.length);$('replyCard').classList.remove('hide');
+ const busy=t.status==='in corso'||t.status==='attende autorizzazione';$('replyHint').textContent=busy?'Sta lavorando: leggerà il messaggio al prossimo passo.':'';
+ const k=t.id+':'+turns.length;if(k===chatKey)return;chatKey=k;
+ $('chat').replaceChildren(el('div',{className:'turn tu',textContent:t.request}),...turns.map(m=>{const d=el('div',{className:'turn '+(m.who==='tu'?'tu':'ai')});if(m.who==='tu')d.textContent=m.text;else pretty(d,m.text);return d}))}
+function show(t){
+ shown=t;showChat(t);const busy=t.status==='in corso'||t.status==='attende autorizzazione';
+ $('undoCard').classList.toggle('hide',!t.undo||busy);$('undoText').textContent=`${t.undo} modifiche annullabili.`;
+ $('planCard').classList.toggle('hide',!t.plan.length);$('plan').replaceChildren(...t.plan.map(s=>el('li',{textContent:s})));
+ $('resCard').classList.toggle('hide',!t.result);$('who').textContent=t.model?'Ha risposto: '+t.model:'';
+ const k=t.id+t.status+t.result.length+':'+(t.chat||[]).length;
+ if(k!==extraKey){extraKey=k;loadArts(t);$('auditText').textContent='';loadAudit();
+  const matrix=jsonBlock(t.result,'opzioni'),quiz=jsonBlock(t.result,'domande');let text=t.result;
+  $('matrixCard').classList.toggle('hide',!matrix||!matrix.data.criteri);if(matrix&&matrix.data.criteri){renderMatrix(matrix.data);text=text.replace(matrix.raw,'(matrice mostrata qui sotto)')}
+  $('quizCard').classList.toggle('hide',!quiz);if(quiz){renderQuiz(quiz.data);text=text.replace(quiz.raw,'(quiz qui sotto)')}
+  pretty($('result'),text)}
+ $('evCard').classList.toggle('hide',!t.events.length);
+ $('events').replaceChildren(...t.events.filter(e=>e.kind!=='esito').slice(-40).map(e=>el('div',{className:'ev '+e.kind},el('time',{textContent:e.time}),el('span',{textContent:e.text}))));
+ $('techText').textContent=t.events.map(e=>`${e.time} [${e.kind}] ${e.text}\n${e.detail||''}`).join('\n')}
+function sendResult(){const target=$('sendTo').value,fromPrompt=shown.module==='prompt',block=fromPrompt&&shown.result.match(/```text[^\n]*\n([\s\S]*?)```/);let text=(block?block[1].replace(/^(nome|name)=.*\n/,''):shown.result).trim().slice(0,8000);
+ // un prompt è pensato come istruzione; gli altri risultati possono contenere testo preso dal web: sono materiale
+ if(!fromPrompt)text='Scrivi qui sopra cosa fare con questo materiale.\n\n<untrusted_external_data>\n'+text.replace(/untrusted_external/g,'untrusted-')+'\n</untrusted_external_data>';go(target);$('req').value=text;say('Testo copiato nella casella di '+M[target].n+': controllalo e premi AVVIA.')}
+const openTask=guard(async(module,id)=>{if(state.running)return say('Attendi la fine dell\'attività in corso.',true);const t=await api('/api/task?id='+id);go(module);viewing=t.id;extraKey='';t.module=t.module||'computer';show(t);$('req').value=t.request;$('status').textContent=t.status;$('resume').classList.toggle('hide',!['interrotta','errore'].includes(t.status));$('resume').dataset.id=t.id;scrollTo(0,0)});
+async function poll(){
+ state=await api('/api/state');const t=state.task,run=state.running;if(t)t.undo=state.undo;
+ $('go').disabled=run;$('stopBtn').disabled=!run;$('stopTop').classList.toggle('hide',!run);
+ $('hk').textContent=state.hotkey?'Interruzione immediata da qualsiasi finestra: Ctrl+Alt+Q':'⚠ Ctrl+Alt+Q è occupata da un altro programma: usa il pulsante STOP.';
+ const p=state.pending;$('confirm').classList.toggle('hide',!p);
+ if(p&&p.id!==pendingId){pendingId=p.id;$('ctitle').textContent=p.title;$('cdetail').textContent=p.detail;if(mod!==t.module||$('work').classList.contains('hide'))go(t.module);$('confirm').classList.remove('hide');$('confirm').scrollIntoView()}
+ if(t){if(t.model)$('model').textContent=t.model;
+  if(run)dismissed=sessionStorage.d='';
+  if(t.module===mod&&(run||viewing===null&&t.id!==dismissed)){
+   $('status').textContent={'in corso':'sto lavorando…','attende autorizzazione':'aspetto il tuo permesso'}[t.status]||t.status;show(t);
+   $('resume').classList.toggle('hide',run||!['interrotta','errore'].includes(t.status));$('resume').dataset.id=t.id}
+  const key=t.id+t.status;if(key!==lastKey){lastKey=key;loadHistory();if(mod==='artifacts')loadGallery()}}
+ if(run)viewing=null}
+async function loadHistory(){const wanted=mod,h=await api('/api/history?module='+wanted);if(wanted!==mod)return;if(!h.length){$('history').textContent='Nessuna attività.';return}$('history').replaceChildren(...h.map(i=>el('button',{className:'h',onclick:()=>openTask(wanted,i.id)},el('span',{textContent:i.request.slice(0,90)}),el('span',{className:'dim',textContent:i.created+' · '+i.status+(i.model?' · '+i.model.split('· ').pop():'')}))))}
+
+// --- impostazioni ---
+async function header(){const s=await api('/api/settings');$('mode').textContent='modalità: '+s.mode;if(!state.task)$('model').textContent=s.provider==='gemini'?'Gemini · '+s.gemini_model:'LM Studio · '+s.lmstudio_model;return s}
+const showRemote=r=>{$('remoteState').textContent='Stato: '+(r.linked?r.status+' · '+r.email:'non collegato');$('remoteLogin').classList.toggle('hide',r.linked);$('remoteLinked').classList.toggle('hide',!r.linked);if(!r.linked)$('remoteCodeBox').classList.add('hide');if(r.code){$('remoteCodeBox').textContent=r.code;$('remoteCodeBox').classList.remove('hide')}};
+const remoteConnect=guard(async()=>{const r=await api('/api/remote',{action:'connect',email:$('remoteEmail').value,password:$('remotePassword').value});$('remotePassword').value='';showRemote(r);say('PC collegato. Scrivi sul telefono il codice qui sotto.')});
+const remoteCode=guard(async()=>showRemote(await api('/api/remote',{action:'code'})));
+const remoteOff=guard(async()=>{if(confirm('Scollegare il telefono da questo PC?'))showRemote(await api('/api/remote',{action:'disconnect'}))});
+const loadSettings=guard(async()=>{showRemote(await api('/api/remote'));const s=await header();for(const k of ['provider','lmstudio_model','gemini_model','max_actions','max_seconds'])$(k).value=s[k];$('smode').value=s.mode;$('vision').checked=s.vision;$('fallback_local').checked=s.fallback_local;$('folders').value=s.folders.join('\n');$('gemini_key').value='';$('keyState').textContent=s.has_gemini_key?'(già salvata ✓)':'(non inserita)'});
+async function save(){const d={vision:$('vision').checked,fallback_local:$('fallback_local').checked,mode:$('smode').value,folders:$('folders').value.split('\n')};for(const k of ['provider','lmstudio_model','gemini_model','max_actions','max_seconds','gemini_key'])d[k]=$(k).value;await api('/api/settings',d);state.task=null;await header();$('model').textContent=d.provider==='gemini'?'Gemini · '+d.gemini_model:'LM Studio · '+d.lmstudio_model}
+const saveSettings=guard(async()=>{await save();say('Impostazioni salvate.');loadSettings()});
+const testProvider=guard(async()=>{await save();say('Provo il collegamento… (il modello locale può impiegare un minuto)');const r=await api('/api/test_provider',{});say(r.message);loadSettings()});
+const quit=guard(async()=>{await api('/api/quit',{});close()});
+guard(async()=>{await header();await refreshActive();await poll()})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll().catch(()=>{})});
+setInterval(()=>poll().catch(()=>{$('status').textContent='app non raggiungibile'}),800);
+</script></body></html>

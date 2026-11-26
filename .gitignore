@@ -1,0 +1,12 @@
+# note di lavoro personali: restano solo sul PC
+CLAUDE.md
+STATO_PROGETTO.md
+# mai segreti o dati
+__pycache__/
+*.pyc
+*.log
+*.db
+*.zip
+.env*
+config.json
+token

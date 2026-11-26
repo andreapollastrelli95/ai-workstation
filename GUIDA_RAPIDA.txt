@@ -1,0 +1,119 @@
+AI WORKSTATION — GUIDA RAPIDA
+
+APRIRE
+Doppio clic sull'icona "AI Workstation" sul Desktop. Si apre una finestra con la Home: scegli un modulo.
+Chiudendo la finestra l'app si spegne (se un'attività è in corso, finisce prima).
+Sotto la casella ci sono esempi pronti: un clic li copia, poi premi AVVIA.
+
+I MODULI (tutti con AVVIA, STOP, conferme e cronologia)
+  Computer Use ........ usa il PC: stampante, diagnostica, app, web.
+  Generatore di Prompt  scrivi l'idea grezza; poi "Copia" o "Invia al modulo".
+  Artefatti ........... crea testi, tabelle, pagine; galleria, "Modifica" salva una nuova versione, "Esporta".
+  Lavoro & Documenti .. indica il file (es. Documenti/contratto.pdf); crea anche Word e PDF.
+  Crea Software ....... crea prima la cartella del progetto, indicala, descrivi cosa fare.
+                        Prima di eseguire codice ti mostra il file: leggi e poi autorizza.
+  Ricerca Web ......... domanda; in fondo trovi le pagine realmente aperte.
+  Team AI ............. tre ruoli sullo stesso compito; spunta "Risparmia quota" per una sola chiamata.
+  Analisi & Decisioni . opzioni e criteri; nella matrice puoi cambiare pesi e voti.
+  Automazioni ......... un passo per riga, "Salva", poi "Esegui questi passi". Partono solo a mano.
+  Impara & Formazione . argomento, livello, attivita'; nel quiz scegli e premi "Controlla".
+  I miei Progetti ..... crea un progetto, aggiungi note e file. Il progetto scelto in alto
+                        passa il suo contesto a tutti i moduli. Qui c'e' anche la Memoria:
+                        la scrivi tu e viene inviata al modello a ogni richiesta (mai password).
+
+USARE COMPUTER USE
+Scrivi cosa vuoi in italiano e premi AVVIA (o Ctrl+Invio). Esempi:
+  - Controlla se la mia stampante funziona.
+  - Controlla lo stato generale del computer.
+  - Apri Blocco Note e scrivi una lista della spesa.
+  - Cerca con Edge le previsioni di domani a Roma.
+  - Quali sono i file PDF nella cartella Download?
+Mentre lavora, non usare mouse e tastiera sulle finestre che sta controllando.
+
+COLLEGARE I MODULI
+  Sotto ogni risultato: "Copia", "Invia al modulo", "Salva in Documenti" (Word, PDF o Markdown,
+  nella cartella Documenti\AI Workstation, senza mai sovrascrivere) e "Collega al progetto".
+  In Analisi e Impara puoi salvare negli Artefatti la matrice modificata e l'esito del quiz.
+  Crea Software: collega la cartella di codice al progetto attivo e verra' compilata da sola.
+  Su ogni risultato e' scritto quale modello ha risposto.
+
+PERCHE' A VOLTE CHIEDE CONFERMA PER APRIRE UN SITO
+  Se nella stessa attivita' ha gia' letto un tuo file o una finestra, chiede prima di mandare
+  qualcosa a un sito: controlla che nell'indirizzo non ci siano dati tuoi.
+
+RISPONDERE (CHAT) - in tutti i moduli
+  Sotto ogni risultato c'e' il riquadro "Rispondi": scrivi e premi Invio. La stessa attivita'
+  continua ricordando tutto, anche dopo un errore o uno STOP. Pulsanti rapidi: "Si, procedi",
+  "Non ha funzionato", "Fatto, continua". Puoi scrivere anche mentre sta lavorando: legge il
+  messaggio al passo successivo. Per riprendere una vecchia conversazione aprila dalla Cronologia.
+  LOGIN: se serve entrare in un sito, l'agente apre la pagina nella sua finestra di Edge; inserisci
+  tu le credenziali li' (e l'eventuale CAPTCHA), poi scrivi "fatto". Mai password nella chat.
+  L'accesso resta memorizzato in quel profilo di Edge separato, finche' non esci dal sito.
+
+NUOVA RICHIESTA
+  Il pulsante "↻ Nuova richiesta" pulisce la schermata e ricomincia da zero.
+  La conversazione precedente resta nella Cronologia.
+
+FERMARE
+Pulsante rosso STOP (anche quello piccolo in alto a destra sullo schermo) oppure Ctrl+Alt+Q.
+Poi puoi premere "Riprendi".
+
+AUTORIZZAZIONI
+Se serve il tuo permesso compare un riquadro giallo che spiega cosa sta per fare, dove,
+e se si può annullare.
+Leggi e scegli Autorizza o Nega. Senza risposta entro 5 minuti vale "Nega".
+
+MODALITÀ (Impostazioni > Autonomia)
+  Prudente: conferma ogni modifica.
+  Normale: conferma solo le operazioni importanti (consigliata).
+  Autonomo limitato: attività più lunghe, le conferme importanti restano.
+
+CHIAVE API E MODELLO (Impostazioni)
+  Gemini: è già impostato con la tua chiave (salvata cifrata). Per cambiarla incollane una nuova
+  e premi "Salva e prova il collegamento". Chiavi gratuite: https://aistudio.google.com/apikey
+  Con Gemini richieste e risultati (dati del PC, testi letti) vengono inviati a Google.
+  LM Studio: tutto resta sul PC, ma su questo computer è molto lento (minuti per ogni passo).
+  "Se Gemini non risponde, continua con LM Studio" (spento): passa al modello locale e lo scrive
+  tra le operazioni. Non avviene mai il contrario.
+  "Consenti di inviare l'immagine della finestra" (spento): di norma a Gemini va solo testo.
+  Se lo attivi, può inviare a Google l'immagine della finestra su cui sta lavorando.
+  In alto vedi sempre il modello che sta rispondendo.
+
+ANNULLARE LE MODIFICHE AI FILE (ROLLBACK)
+Prima di modificare, spostare o eliminare un file l'app ne salva una copia. Nella scheda dell'attività
+(anche aprendola dalla Cronologia) premi "Annulla modifiche (Rollback)".
+Se nel frattempo hai cambiato tu quel file, la tua versione viene messa da parte, non cancellata.
+NON si annulla ciò che è stato fatto con comandi PowerShell, tastiera/mouse o server esterni.
+
+QUALI FILE PUÒ TOCCARE (PERIMETRO)
+Solo Desktop, Documenti, Download e Immagini; puoi aggiungere cartelle di progetto nelle Impostazioni.
+Sempre vietati: Windows, Programmi, AppData, percorsi di rete, file .env, chiavi e password.
+Se autorizzi un comando di sistema, quel comando può andare oltre il perimetro: leggilo prima.
+
+COSA HA FATTO (REGISTRO)
+Apri "Dettagli tecnici" sotto un'attività: ogni passo, con esito e durata.
+
+ARTEFATTI
+Codice e report prodotti nella risposta compaiono sotto l'attività, con versioni: clic per vederli,
+poi "Esporta".
+
+SERVER ESTERNI (MCP, per utenti esperti)
+File %LOCALAPPDATA%\AI Workstation\config\mcp_servers.json (creato al primo avvio di un'attività).
+Sono tutti spenti. Abilita solo programmi di cui ti fidi: girano con i tuoi permessi.
+
+COSA NON FA
+Banche, pagamenti, password, terminali e registro sono bloccati di proposito.
+I file eliminati vanno nel Cestino.
+
+PROBLEMI COMUNI
+  "Quota o limite raggiunto": la quota gratuita Gemini è finita; aspetta o usa un'altra chiave.
+  "Chiave API non valida": reinseriscila nelle Impostazioni e premi "Salva e prova".
+  "Nessuna connessione al provider": controlla Internet, poi premi "Riprendi".
+  Un sito o un file normale risulta bloccato: annota il nome, si può correggere la regola.
+  Ctrl+Alt+Q non risponde: un altro programma la usa (l'app lo segnala); usa il pulsante STOP.
+  Non scrive in un programma: se è avviato come amministratore, Windows lo impedisce.
+  Dopo un aggiornamento di Windows un'azione su una finestra non riesce piu': riprova
+  descrivendo cosa vedi, o annota il caso.
+  Spazio occupato: puoi cancellare a mano le vecchie cartelle in backups (perdi quei Rollback).
+  L'app non si apre: guarda %LOCALAPPDATA%\AI Workstation\logs\app.log
+  Dati, cronologia e copie di sicurezza: %LOCALAPPDATA%\AI Workstation
