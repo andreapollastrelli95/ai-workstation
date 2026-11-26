@@ -54,6 +54,16 @@ NUOVA RICHIESTA
   Il pulsante "↻ Nuova richiesta" pulisce la schermata e ricomincia da zero.
   La conversazione precedente resta nella Cronologia.
 
+DAL TELEFONO (PWA)
+  https://andreapollastrelli95.github.io/ai-workstation/
+  iPhone: Safari > Condividi > Aggiungi alla schermata Home. Android: Chrome > Installa app.
+  Sul PC: Impostazioni > Telefono > accedi col tuo account > "Mostra il codice di abbinamento".
+  Sul telefono: ingranaggio > scegli il PC e scrivi il codice.
+  "sul PC ..." agisce sul computer; "sul telefono ..." prepara un'azione che esegui con un tocco.
+  Il PC deve essere acceso con AI Workstation in esecuzione: a finestra chiusa resta un riquadro
+  "Telefono collegato" in basso a destra (con il tasto Esci).
+  Non condividere il codice: chi ha codice e account puo' comandare il PC.
+
 FERMARE
 Pulsante rosso STOP (anche quello piccolo in alto a destra sullo schermo) oppure Ctrl+Alt+Q.
 Poi puoi premere "Riprendi".
