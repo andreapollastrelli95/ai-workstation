@@ -35,18 +35,8 @@ Il PC deve essere acceso con AI Workstation in esecuzione (anche a finestra chiu
 
 ## Sicurezza
 - Il PC non apre porte: interroga lui la coda dei comandi.
-- Ogni comando è firmato (HMAC-SHA256) con il codice di abbinamento, che non viene mai inviato al servizio.
+- Ogni comando è firmato con il codice di abbinamento, che non viene mai inviato al servizio.
   Chi avesse solo il tuo account non può comandare il PC.
 - Dal telefono valgono le stesse conferme del PC; l'autonomia estesa e l'esecuzione di codice sono escluse.
 - Banche, pagamenti, password e terminali sono bloccati. STOP dal telefono, e Ctrl+Alt+Q sul PC.
-- **Privacy:** richieste e risultati delle attività avviate dal telefono passano da Supabase e sono leggibili da chi
-  amministra il progetto Supabase; ciò che l'AI legge va al provider scelto (con Gemini: a Google).
 - Non è una sandbox di sistema operativo: ciò che autorizzi ha i tuoi permessi.
-
-## Usare un tuo servizio
-Crea un progetto Supabase, esegui `supabase/schema.sql` nel *SQL Editor*, aggiungi l'indirizzo della PWA in
-*Authentication › URL Configuration › Redirect URLs*, poi sostituisci URL e chiave pubblica in `docs/config.js`
-e in `aiws/core/__init__.py`.
-
-## Sviluppo
-Solo libreria standard di Python, nessuna dipendenza. Test: `python -m unittest discover -s tests`.
