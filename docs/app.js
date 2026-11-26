@@ -75,7 +75,7 @@ const send = guard(async () => {
   } else {
     const task = remote && remote.task;
     if (task && task.id !== hidden) await command('reply', {task: task.id, text});
-    else await command('prompt', {module: 'computer', text});
+    else await command('prompt', {module: $('module').value, text});
     $('text').value = ''; say('Inviato al PC.'); await poll();
   }
 });
@@ -89,11 +89,16 @@ function showActions(list) {
   })})));
 }
 
+function pretty(box, text) {
+  box.replaceChildren(...text.replace(/^#{1,4} +(.*)$/gm, '**$1**').replace(/^(\s*)[*-] +/gm, '$1• ').split(/(\*\*[^*\n]+\*\*)/)
+    .map(x => x.length > 4 && x.startsWith('**') && x.endsWith('**') ? el('b', {textContent: x.slice(2, -2)}) : document.createTextNode(x)));
+}
+
 function draw(turns, extra) {
   const key = JSON.stringify([turns, extra]);
   if (key === lastDraw) return;
   lastDraw = key;
-  $('thread').replaceChildren(...turns.map(t => el('div', {className: 'turn ' + (t.who === 'tu' ? 'tu' : 'ai'), textContent: t.text})), ...(extra ? [el('div', {className: 'dim', textContent: extra})] : []));
+  $('thread').replaceChildren(...turns.map(t => { const d = el('div', {className: 'turn ' + (t.who === 'tu' ? 'tu' : 'ai')}); if (t.who === 'tu') d.textContent = t.text; else pretty(d, t.text); return d; }), ...(extra ? [el('div', {className: 'dim', textContent: extra})] : []));
   scrollTo(0, document.body.scrollHeight);
 }
 
@@ -124,7 +129,9 @@ async function poll() {
   $('stop').classList.toggle('hide', !busy);
   const pending = task && state.pending;
   $('confirm').classList.toggle('hide', !pending);
+  const fresh = pending && $('confirm').dataset.id !== pending.id;
   if (pending) { $('ctitle').textContent = pending.title; $('cdetail').textContent = pending.detail; $('confirm').dataset.id = pending.id; }
+  if (fresh) { if (navigator.vibrate) navigator.vibrate(200); setTimeout(() => $('confirm').scrollIntoView({block: 'center'}), 100); }
   if (mode === 'phone') return;
   if (task) {
     mode = 'pc';
@@ -174,6 +181,8 @@ $('newBtn').onclick = () => {
 };
 $('save').onclick = () => { store.set('device', $('device').value); store.set('code', $('code').value.trim()); store.set('gkey', $('gkey').value.trim()); open('chatPage'); say('Salvato.'); poll().catch(() => {}); };
 $('logout').onclick = logout;
+$('module').value = store.get('module', 'computer');
+$('module').onchange = () => { store.set('module', $('module').value); if (!(remote && remote.running)) $('newBtn').onclick(); };
 for (const b of $('targets').children) {
   b.classList.toggle('on', b.dataset.t === target);
   b.onclick = () => { target = b.dataset.t; store.set('target', target); mode = target === 'auto' ? mode : target; for (const x of $('targets').children) x.classList.toggle('on', x === b); };

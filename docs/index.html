@@ -27,6 +27,11 @@
 <section id="chatPage" class="hide">
  <div class="row" id="targets"><button data-t="auto">Automatico</button><button data-t="pc">Sul PC</button><button data-t="phone">Su questo telefono</button></div>
  <div class="dim" id="pcState"></div>
+ <select id="module" aria-label="Modulo">
+  <option value="computer">Computer Use (usa il PC)</option><option value="research">Ricerca Web</option><option value="documents">Lavoro &amp; Documenti</option>
+  <option value="prompt">Generatore di Prompt</option><option value="artifacts">Artefatti</option><option value="team">Team AI</option>
+  <option value="decisions">Analisi &amp; Decisioni</option><option value="learn">Impara &amp; Formazione</option>
+ </select>
  <div id="thread"></div>
  <div id="confirm" class="card hide"><h3>Il PC chiede il permesso</h3><b id="ctitle"></b><div id="cdetail" class="pre"></div><div class="row"><button id="yes" class="primary">Autorizza</button><button id="no">Nega</button></div></div>
  <div id="actions"></div>
