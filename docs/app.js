@@ -74,7 +74,8 @@ const send = guard(async () => {
     phoneChat.push({who: 'ai', text: String(out.reply || '')}); draw(phoneChat); showActions(out.actions || []);
   } else {
     const task = remote && remote.task;
-    if (task && task.id !== hidden) await command('reply', {task: task.id, text});
+    // si continua la conversazione solo se il modulo scelto è lo stesso
+    if (task && task.id !== hidden && (task.module || 'computer') === $('module').value) await command('reply', {task: task.id, text});
     else await command('prompt', {module: $('module').value, text});
     $('text').value = ''; say('Inviato al PC.'); await poll();
   }

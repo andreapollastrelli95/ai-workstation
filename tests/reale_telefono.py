@@ -121,7 +121,8 @@ def main():
         js("document.getElementById('newBtn').click();const m=document.getElementById('module');m.value='research';m.onchange()")
         FakeModel.script = [{"role": "assistant", "content": "Sintesi di prova."}]
         send("sul PC una ricerca")
-        print("6 modulo scelto dal telefono:", until(lambda: "Sintesi di prova." in text("thread")), "|", pc.task["module"])
+        got = until(lambda: "Sintesi di prova." in text("thread"))
+        print("6 modulo scelto dal telefono:", got and pc.task["module"] == "research", "|", pc.task["module"])
         print("errori JavaScript:", js("__err.join(' ; ')") or "nessuno")
     finally:
         pc.stop("fine prova")

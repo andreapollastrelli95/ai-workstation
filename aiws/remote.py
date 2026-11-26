@@ -156,7 +156,7 @@ class Remote:
         pending = self.agent.pending
         return json.dumps({"running": self.agent.running, "pending": pending and {
             "id": pending["id"], "title": pending["title"][:300], "detail": pending["detail"][:3000]}, "task": {
-            "id": task["id"], "request": task["request"][:2000], "status": task["status"], "model": task["model"],
+            "id": task["id"], "module": task.get("module", "computer"), "request": task["request"][:2000], "status": task["status"], "model": task["model"],
             "result": task["result"][:12000], "steps": [e["text"][:200] for e in task["events"] if e["kind"] != "esito"][-8:],
             "chat": [{"who": m["who"], "text": m["text"][:2000]} for m in task.get("chat", [])[-10:]]}}, ensure_ascii=False)
 
