@@ -2,7 +2,7 @@
 
 La tua intelligenza artificiale personale: un'app per **Windows** che usa davvero il PC (con le tue conferme) e una per iPhone e Android da cui comandarlo.
 
-- PWA: https://andreapollastrelli95.github.io/ai-workstation/
+- https://andreapollastrelli95.github.io/ai-workstation/
 
 
 ## Cosa fa dove
