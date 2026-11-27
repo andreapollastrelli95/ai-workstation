@@ -1,10 +1,9 @@
 # AI Workstation
 
-La tua intelligenza artificiale personale: un'app per **Windows** che usa davvero il PC (con le tue conferme) e una
-**PWA** per iPhone e Android da cui comandarlo.
+La tua intelligenza artificiale personale: un'app per **Windows** che usa davvero il PC (con le tue conferme) e una per iPhone e Android da cui comandarlo.
 
 - PWA: https://andreapollastrelli95.github.io/ai-workstation/
-- Programma Windows: questo repository.
+
 
 ## Cosa fa dove
 | Dove | Cosa può fare |
@@ -19,12 +18,6 @@ Nessuna app web può controllare un telefono: sul telefono le azioni si eseguono
 2. iPhone: Condividi › **Aggiungi alla schermata Home**. Android: ⋮ › **Installa app**.
 3. Crea il tuo account e conferma l'e-mail.
 
-## Installare il programma su un PC Windows 10/11
-1. Installa [Python](https://www.python.org/downloads/windows/) 3.12 o successivo (con *tcl/tk*). Servono Edge e PowerShell, già presenti.
-2. Scarica questo repository (**Code › Download ZIP**) ed estrailo.
-3. Apri PowerShell nella cartella ed esegui `powershell -ExecutionPolicy Bypass -File install.ps1`
-4. Sul Desktop compare **AI Workstation**. In *Impostazioni* inserisci la tua chiave Gemini gratuita
-   ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)) oppure usa LM Studio.
 
 ## Collegare telefono e PC
 1. Sul PC: *Impostazioni › Telefono* › accedi con il tuo account › **Mostra il codice di abbinamento**.
@@ -38,5 +31,5 @@ Il PC deve essere acceso con AI Workstation in esecuzione (anche a finestra chiu
 - Ogni comando è firmato con il codice di abbinamento, che non viene mai inviato al servizio.
   Chi avesse solo il tuo account non può comandare il PC.
 - Dal telefono valgono le stesse conferme del PC; l'autonomia estesa e l'esecuzione di codice sono escluse.
-- Banche, pagamenti, password e terminali sono bloccati. STOP dal telefono, e Ctrl+Alt+Q sul PC.
+- Banche, pagamenti, password e terminali sono bloccati. STOP dal telefono.
 - Non è una sandbox di sistema operativo: ciò che autorizzi ha i tuoi permessi.
