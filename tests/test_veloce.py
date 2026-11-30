@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_unit as base  # noqa: E402
 
-from aiws import agent, core, macros, providers  # noqa: E402
+from aiws import agent, core, macros, providers, wintools  # noqa: E402
 
 BOX = base.BOX
 
@@ -63,10 +63,10 @@ class Veloce(unittest.TestCase):
 
     def test_macro_replays_without_ai(self):
         script = [steps(("open_app", {"name": "Calcolatrice"}), ("wait", {"seconds": 1})), {"role": "assistant", "content": "Fatto."}]
-        first, _ = self.run_task("Apri la Calcolatrice!", script)
+        first, _ = self.run_task("Apri la Calcolatrice e aspetta!", script)
         self.assertEqual(macros.count(), 1)
         agent.Provider = NoAI
-        second, _ = self.run_task("apri la calcolatrice")
+        second, _ = self.run_task("apri la calcolatrice e aspetta")
         self.assertEqual(second.task["status"], "completata")
         self.assertIn("senza usare l'AI", second.task["result"])
         self.assertEqual(second.task["actions"], 1)
@@ -128,9 +128,9 @@ class Veloce(unittest.TestCase):
                 self.name, self.models, self.model, self.strong, self.calls = "gemini", \
                     ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"], "", False, 0
 
-            def _once(self, m, t):
-                tried.append(self.model)
-                if self.model == "gemini-3.5-flash-lite" and len(tried) == 1:
+            def _once(self, m, t, model=""):
+                tried.append(model or self.model)
+                if (model or self.model) == "gemini-3.5-flash-lite" and len(tried) == 1:
                     raise providers.ProviderError("occupato", True, "sovraccarico", 300)
                 return {"role": "assistant", "content": "ok"}
 
@@ -148,6 +148,83 @@ class Veloce(unittest.TestCase):
         self.assertFalse([m for m in providers.GEMINI_FAST + providers.GEMINI_STRONG if "pro" in m])
         providers.RECENT["m"] = providers.deque([time.time()] * providers.PER_MINUTE)
         self.assertGreater(providers._busy("m"), 50)
+
+    def test_direct_command_needs_no_ai(self):
+        self.assertEqual(macros.direct("Apri la Calcolatrice!"), [["open_app", {"name": "Calcolatrice"}]])
+        for request in ("apri la calcolatrice e fai 2+2", "apri reddit", "apri PowerShell", "apri il file nota.txt",
+                        "non aprire paint", "apri blocco note, scrivi ciao"):
+            self.assertEqual(macros.direct(request), [], request)
+        agent.Provider = NoAI
+        a, _ = self.run_task("apri la calcolatrice")
+        self.assertEqual((a.task["status"], a.task["ai_calls"], a.task["actions"]), ("completata", 0, 1))
+        self.assertIn("comando diretto", a.task["result"])
+        self.assertEqual(macros.count(), 0)
+
+    def test_slow_model_gets_a_backup(self):
+        def make(behaviour):
+            class P(providers.Provider):
+                def __init__(self):
+                    self.name, self.models, self.model, self.strong, self.calls = "gemini",                         ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"], "", False, 0
+
+                def _once(self, m, t, model=""):
+                    return behaviour(model or self.model)
+            return P()
+
+        def slow_first(model):
+            if model == "gemini-3.5-flash-lite":
+                time.sleep(3)
+            return {"role": "assistant", "content": model}
+
+        old, providers.HEDGE = providers.HEDGE, 0.3
+        try:
+            p = make(slow_first)
+            started = time.time()
+            self.assertEqual(p.chat([], [1])["content"], "gemini-3.1-flash-lite")
+            self.assertLess(time.time() - started, 2)
+            self.assertEqual((p.model, p.calls), ("gemini-3.1-flash-lite", 2))
+            self.assertIn("gemini-3.5-flash-lite", providers.COOLDOWN)
+            providers.COOLDOWN.clear()
+            p = make(lambda model: {"role": "assistant", "content": "subito"})
+            p.chat([], [1])
+            self.assertEqual(p.calls, 1)  # se risponde in tempo non si spreca quota
+
+            def backup_fails(model):
+                if model == "gemini-3.1-flash-lite":
+                    raise providers.ProviderError("occupato", True, "sovraccarico", 300)
+                time.sleep(0.8)
+                return {"role": "assistant", "content": "primo"}
+
+            self.assertEqual(make(backup_fails).chat([], [1])["content"], "primo")
+            self.assertIn("gemini-3.1-flash-lite", providers.COOLDOWN)
+        finally:
+            providers.HEDGE = old
+            providers.COOLDOWN.clear()
+
+    def test_model_list_is_cached(self):
+        asked = []
+        old, providers.gemini_models = providers.gemini_models, lambda key: asked.append(key) or ["gemini-3.5-flash-lite"]
+        try:
+            (core.DATA / "models.json").unlink(missing_ok=True)
+            providers._cached_models("k", "enc1")
+            self.assertEqual(providers._cached_models("k", "enc1"), ["gemini-3.5-flash-lite"])
+            providers._cached_models("k", "enc2")  # chiave cambiata: si richiede
+            self.assertEqual(len(asked), 2)
+        finally:
+            providers.gemini_models = old
+            (core.DATA / "models.json").unlink(missing_ok=True)
+
+    def test_save_survives_a_reader_and_stop_window_is_ignored(self):
+        a, _ = self.run_task("salva", [{"role": "assistant", "content": "ok"}])
+        path = core.DATA / "tasks" / f"{a.task['id']}.json"
+        reader = path.open("rb")
+        agent.threading.Timer(0.3, reader.close).start()
+        a._save()
+        self.assertTrue(reader.closed)
+        old, wintools.windows = wintools.windows, lambda: [{"id": 1, "title": "AI Workstation STOP"}, {"id": 2, "title": "Paint"}]
+        try:
+            self.assertEqual([w["id"] for w in wintools._opened(set())], [2])
+        finally:
+            wintools.windows = old
 
     def test_spare_powershell(self):
         core.powershell("$lasciato='si'; 'primo'")

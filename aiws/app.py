@@ -347,6 +347,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=hotkey_loop, daemon=True).start()
     prewarm()
+    wintools.prewarm_apps()
     threading.Thread(target=REMOTE.loop, daemon=True).start()
     headless = "--no-window" in sys.argv
 

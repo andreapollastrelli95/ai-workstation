@@ -2,6 +2,7 @@
 import ctypes
 import os
 import subprocess
+import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -508,9 +509,11 @@ def open_app(name: str) -> str:
         else:
             subprocess.Popen([target], env=sandbox.clean_env())
     else:
-        apps = _start_apps()
         low = name.strip().lower()
-        hit = next((x for x in apps if x[0].lower() == low), None) or next((x for x in apps if low in x[0].lower()), None)
+        hit = _find_app(low)
+        if not hit:
+            _APPS.clear()  # forse installata dopo l'avvio
+            hit = _find_app(low)
         if not hit:
             raise ValueError(f"Applicazione '{name}' non trovata. Usa system_info categoria applicazioni.")
         if safety.FORBIDDEN_APPS.search(hit[0]):
@@ -518,10 +521,10 @@ def open_app(name: str) -> str:
         subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + hit[1]], env=sandbox.clean_env())
     for _ in range(80):
         STOP.sleep(0.1)
-        new = [w for w in windows() if w["id"] not in before]
+        new = _opened(before)
         if new:
             _settle(new[0]["id"])
-            new = [w for w in windows() if w["id"] not in before] or new
+            new = _opened(before) or new
             return "Aperta. Nuova finestra: " + "; ".join(f"id={w['id']} '{w['title']}' [{w['process']}]" for w in new[:3])
     return "Avviata, ma non vedo una nuova finestra (forse era già aperta). Usa list_windows."
 
@@ -529,12 +532,40 @@ def open_app(name: str) -> str:
 _APPS = []
 
 
+def _find_app(low: str):
+    apps = _start_apps()
+    return next((x for x in apps if x[0].lower() == low), None) or next((x for x in apps if low in x[0].lower()), None)
+
+
+def known_app(name: str) -> bool:
+    """Nome esatto di un'applicazione apribile (per i comandi diretti, senza AI)."""
+    low = name.strip().lower()
+    if safety.FORBIDDEN_APPS.search(low) or safety.SENSITIVE_TITLE.search(low):
+        return False
+    return low in ALIASES or any(x[0].lower() == low for x in _start_apps())
+
+
+def prewarm_apps():
+    """Legge l'elenco delle app in anticipo (qualche secondo), senza far aspettare la prima richiesta."""
+    def load():
+        try:
+            _start_apps()
+        except Exception as e:
+            log.warning("elenco applicazioni non letto: %r", e)
+    threading.Thread(target=load, daemon=True).start()
+
+
 def _start_apps() -> list:
     """[(nome, id)] delle applicazioni installate, letto una volta sola."""
     if not _APPS:
-        out = powershell('Get-StartApps | % { "$($_.Name)`t$($_.AppID)" }', timeout=60)
-        _APPS.extend(tuple(line.split("\t", 1)) for line in out.splitlines() if "\t" in line)
+        out = powershell('Get-StartApps | % { "$($_.Name)`t$($_.AppID)" }', timeout=60, stoppable=False)
+        _APPS[:] = (tuple(line.split("\t", 1)) for line in out.splitlines() if "\t" in line)
     return _APPS
+
+
+def _opened(before: set) -> list:
+    """Finestre comparse dopo l'avvio, esclusa quella di STOP di AI Workstation."""
+    return [w for w in windows() if w["id"] not in before and w["title"] != "AI Workstation STOP"]
 
 
 def _settle(window_id: int):

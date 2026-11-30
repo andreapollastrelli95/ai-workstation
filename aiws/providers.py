@@ -1,11 +1,16 @@
 """Provider AI con formato OpenAI: LM Studio (locale) e Gemini (endpoint compatibile). Nessun passaggio automatico tra provider."""
+import hashlib
+import http.client
+import io
 import json
 import os
+import queue
 import re
 import threading
 import time
 from collections import deque
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -19,6 +24,41 @@ GEMINI_FAST = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-l
 GEMINI_STRONG = ["gemini-3.5-flash", "gemini-2.5-flash"]
 PER_MINUTE = 14  # margine sotto il limite gratuito dei lite
 RECENT = {}      # modello -> istanti delle ultime richieste
+HEDGE = 7.0      # secondi senza risposta da un modello veloce prima di interpellare anche il successivo
+_IDLE = []       # [(connessione, ultimo uso)] riutilizzate: niente nuova stretta di mano TLS a ogni richiesta
+_IDLE_LOCK = threading.Lock()
+
+
+def _persistent(req, timeout: float) -> bytes:
+    """Come urlopen, ma tenendo aperta la connessione verso Gemini."""
+    url = urllib.parse.urlsplit(req.full_url)
+    while True:
+        with _IDLE_LOCK:
+            conn, used = _IDLE.pop() if _IDLE else (None, 0)
+        if conn and time.time() - used > 45:
+            conn.close()
+            continue
+        reused = conn is not None
+        conn = conn or http.client.HTTPSConnection(url.netloc, timeout=timeout)
+        try:
+            if conn.sock:
+                conn.sock.settimeout(timeout)
+            conn.request(req.get_method(), url.path, req.data, dict(req.header_items()))
+            response = conn.getresponse()
+            body = response.read()
+        except (http.client.HTTPException, OSError) as e:
+            conn.close()
+            if reused and not isinstance(e, TimeoutError):
+                continue  # il server aveva chiuso la connessione inattiva
+            raise e if isinstance(e, OSError) else ConnectionError(repr(e))
+        if response.will_close:
+            conn.close()
+        else:
+            with _IDLE_LOCK:
+                _IDLE.append((conn, time.time()))
+        if response.status >= 300:
+            raise urllib.error.HTTPError(req.full_url, response.status, response.reason, response.headers, io.BytesIO(body))
+        return body
 
 
 def _load_cooldown() -> dict:
@@ -64,6 +104,8 @@ def _request(url: str, key: str = "", body: dict | None = None, timeout: float =
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if "127.0.0.1" in url or "localhost" in url \
         else urllib.request.build_opener()
     try:
+        if url.startswith(GEMINI) and not urllib.request.getproxies().get("https"):
+            return json.loads(_persistent(req, timeout))
         with opener.open(req, timeout=timeout) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
@@ -118,6 +160,24 @@ def _prepare_lmstudio(cfg: dict):
 def gemini_models(key: str) -> list:
     data = _request(GEMINI + "/models", key)
     return [m["id"].removeprefix("models/") for m in data.get("data", [])]
+
+
+def _cached_models(key: str, owner: str) -> list:
+    """L'elenco dei modelli cambia di rado: si richiede al massimo ogni 12 ore."""
+    path = DATA / "models.json"
+    mark = hashlib.sha256(owner.encode()).hexdigest()[:12]
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        if saved["for"] == mark and time.time() - saved["time"] < 43200:
+            return saved["models"]
+    except Exception:
+        pass
+    models = gemini_models(key)
+    try:
+        path.write_text(json.dumps({"for": mark, "time": time.time(), "models": models}), encoding="utf-8")
+    except OSError:
+        pass
+    return models
 
 
 def _abandonable(fn):
@@ -175,7 +235,7 @@ class Provider:
             if chosen and chosen != "auto":
                 self.models = [chosen]
             else:
-                available = gemini_models(self.key)
+                available = _cached_models(self.key, self.cfg["gemini_key_enc"])
                 self.models = [m for m in GEMINI_FAST if m in available][:3] + [m for m in GEMINI_STRONG if m in available][:2]
                 if not self.models:
                     raise ProviderError("Nessun modello Gemini Flash disponibile per questa chiave.")
@@ -193,8 +253,8 @@ class Provider:
     def label(self) -> str:
         return ("Gemini · " if self.name == "gemini" else "LM Studio (locale) · ") + self.model
 
-    def _once(self, messages, tools) -> dict:
-        body = {"model": self.model, "messages": messages, "temperature": 0.2}
+    def _once(self, messages, tools, model: str = "") -> dict:
+        body = {"model": model or self.model, "messages": messages, "temperature": 0.2}
         if tools:
             body["tools"] = tools
         if self.name == "lmstudio":
@@ -217,6 +277,44 @@ class Provider:
             raise ProviderError("Il modello ha risposto senza contenuto.", True)
         return message
 
+    def _count(self, model: str):
+        self.calls += 1
+        if self.name == "gemini":
+            RECENT.setdefault(model, deque()).append(time.time())
+
+    def _race(self, model: str, backup: str, messages, tools) -> dict:
+        """Se il modello tarda, parte anche il secondo: vale la prima risposta buona. Nessuna azione è doppia."""
+        results = queue.Queue()
+        snapshot = list(messages)
+
+        def go(name):
+            try:
+                results.put((name, self._once(snapshot, tools, name), None))
+            except Exception as e:
+                results.put((name, None, e))
+
+        def give_up(name, error):
+            if getattr(error, "kind", ""):
+                _pause(name, error.wait)
+
+        threading.Thread(target=go, args=(model,), daemon=True).start()
+        try:
+            name, message, error = results.get(timeout=HEDGE if tools else HEDGE * 2)
+        except queue.Empty:
+            log.info("%s tarda: interpello anche %s", model, backup)
+            self._count(backup)
+            threading.Thread(target=go, args=(backup,), daemon=True).start()
+            name, message, error = results.get()
+            if error:
+                give_up(name, error)
+                name, message, error = results.get()
+            elif name == backup:
+                _pause(model, 120)  # lento: per un po' si parte dall'altro
+        self.model = name
+        if error:
+            raise error  # la pausa la applica chi ha chiamato
+        return message
+
     def _attempts(self, messages, tools) -> dict:
         """Tentativi limitati. Se un modello è occupato si passa subito al successivo, senza attendere."""
         last, previous = None, None
@@ -230,15 +328,19 @@ class Provider:
                 wait = _busy(model)
                 if wait:
                     STOP.sleep(min(wait, 30))
-                RECENT.setdefault(model, deque()).append(time.time())
             self.model = previous = model
-            self.calls += 1
+            self._count(model)
+            backup = next((m for m in order[1:] if COOLDOWN.get(m, 0) <= time.time() and not _busy(m)), "")
             try:
+                if self.name == "gemini" and backup and model in GEMINI_FAST:
+                    return self._race(model, backup, messages, tools)
                 return self._once(messages, tools)
             except ProviderError as e:
                 last = e
                 if e.kind and len(self.models) > 1:
-                    _pause(model, e.wait)
+                    _pause(self.model, e.wait)
+                if "404" in str(e):
+                    (DATA / "models.json").unlink(missing_ok=True)  # un modello è stato ritirato
                 if not e.retry:
                     break
         raise last

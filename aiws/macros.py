@@ -16,6 +16,21 @@ def needs_answer(steps: list) -> bool:
     return any(name in READS for name, _ in steps)
 
 
+DIRECT = re.compile(r"^\s*(?:apri|avvia)\s+(?:(?:il|lo|la|le|gli|i)\s+|l['’]\s*)?([^,;:\n]{2,40}?)\s*[.!]*\s*$", re.I)
+
+
+def direct(request: str) -> list:
+    """«Apri la calcolatrice»: se è esattamente il nome di un'app installata, non serve l'AI."""
+    from . import wintools
+    match = DIRECT.match(request)
+    try:
+        if match and wintools.known_app(match.group(1)):
+            return [["open_app", {"name": match.group(1).strip()}]]
+    except Exception as e:
+        log.warning("comando diretto non disponibile: %r", e)
+    return []
+
+
 def key(request: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", request.lower()).split())[:300]
 

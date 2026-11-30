@@ -115,11 +115,12 @@ COSA NON FA
 Banche, pagamenti, password, terminali e registro sono bloccati di proposito.
 I file eliminati vanno nel Cestino.
 
-PROCEDURE SALVATE (per andare veloce)
+COMANDI DIRETTI E PROCEDURE SALVATE (per andare veloce)
+  "Apri la calcolatrice" (nome esatto di un programma installato) parte subito, senza AI.
   Quando un compito riesce, l'app ricorda i passi. La volta dopo, se scrivi la STESSA richiesta,
   li rifa' senza AI; se deve leggere dei dati chiede all'AI una sola volta per rispondere.
   Le conferme restano. Se il risultato non va bene, rispondi nella chat: la procedura si dimentica.
-  Impostazioni: puoi spegnerle o premere "Dimentica le procedure".
+  Impostazioni: puoi spegnere comandi diretti e procedure, o premere "Dimentica le procedure".
 
 PROBLEMI COMUNI
   "Quota o limite raggiunto": la quota gratuita Gemini è finita; aspetta o usa un'altra chiave.
@@ -153,7 +154,9 @@ Osservazione: nessuno screenshot di norma. Finestre: UI Automation dentro il pro
   profilo separato, controllato via DevTools (testo ed elementi della pagina). Schermo: OCR solo se serve.
 Modelli: Gemini gratuito, prima i "flash-lite"; i Flash pieni dopo due errori di fila. Un modello in
   quota esaurita, sovraccarico o lento viene messo in pausa (anche dopo il riavvio) e si passa subito
-  al successivo. Non piu' di 14 richieste al minuto per modello. LM Studio come alternativa locale.
+  al successivo. Se un modello veloce non risponde in 7 secondi ne viene interpellato anche un
+  secondo e vale la prima risposta. Non piu' di 14 richieste al minuto per modello. La connessione
+  resta aperta tra una richiesta e l'altra. LM Studio come alternativa locale.
 Velocita': strumento do_steps (piu' azioni con una sola richiesta, ognuna con le sue conferme);
   procedure salvate (aiws/macros.py); un PowerShell gia' pronto per i comandi di sistema;
   attese basate sullo stato reale di finestre e pagine invece che su tempi fissi.
@@ -161,7 +164,8 @@ Dati: %LOCALAPPDATA%\AI Workstation (chiave cifrata da Windows, attivita', regis
 Sorgenti e test: python -m unittest discover -s tests
 
 MISURE sul PC di sviluppo (una prova per riga, 30/11/2026)
-  Calcolatrice 7x6 con i pulsanti: prima 141 s, ora 7,6 s; ripetuta 3,6-4 s.
+  Calcolatrice 7x6 con i pulsanti: prima 141 s, ora 7,6 s; ripetuta 4-5 s.
   Meteo con Edge:                  prima  25 s, ora 6-8 s; ripetuta 3,6 s.
+  "Apri la calcolatrice" (comando diretto):  1,3 s, nessuna richiesta all'AI.
   Dei 141 s iniziali, 107 erano attese per un modello sovraccarico: dipende anche dal servizio di Google.
 

@@ -93,7 +93,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid 
   <label>Autonomia</label><select id="smode" class="full"><option value="prudente">Prudente — conferma ogni modifica</option><option value="normale">Normale — conferma le operazioni importanti</option><option value="autonomo">Autonomo limitato — sequenze più lunghe, stesse conferme obbligatorie</option></select>
   <label><input type="checkbox" id="vision"> Consenti di inviare a Gemini l'immagine della finestra su cui lavora (di norma si invia solo testo)</label>
   <label><input type="checkbox" id="fallback_local"> Se Gemini non risponde, continua con LM Studio sul PC (lento)</label>
-  <label><input type="checkbox" id="macros"> Ricorda le procedure riuscite e ripetile senza AI <span id="macroCount"></span></label><button onclick="forgetMacros()">Dimentica le procedure</button>
+  <label><input type="checkbox" id="macros"> Comandi diretti («apri X») e procedure riuscite ripetute senza AI <span id="macroCount"></span></label><button onclick="forgetMacros()">Dimentica le procedure</button>
   <label>Massimo azioni per attività</label><input type="number" id="max_actions">
   <label>Tempo massimo in secondi</label><input type="number" id="max_seconds">
   <label>Cartelle autorizzate (una per riga)</label><textarea id="folders" rows="4"></textarea>

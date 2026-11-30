@@ -98,7 +98,14 @@ class Agent:
         tmp = DATA / "tasks" / f"{t['id']}.tmp"
         with self._save_lock:  # scrittura atomica: una chiusura improvvisa non corrompe la cronologia
             tmp.write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, tmp.with_suffix(".json"))
+            for attempt in range(40):  # Windows nega la sostituzione mentre qualcuno sta leggendo il file
+                try:
+                    os.replace(tmp, tmp.with_suffix(".json"))
+                    break
+                except PermissionError:
+                    if attempt == 39:
+                        raise
+                    time.sleep(0.05)
 
     def _event(self, kind: str, text: str, detail: str = ""):
         self.task["events"].append({"time": time.strftime("%H:%M:%S"), "kind": kind, "text": text, "detail": detail[:3000]})
@@ -288,11 +295,11 @@ class Agent:
             log_step("errore", str(e))
             return "ERRORE:\n" + policy.wrap_untrusted(name, context_manager.truncate(str(e), 3000)), False
 
-    def _replay(self, steps: list, mode: str):
-        """Riesegue una procedura già riuscita, senza AI. None = non ha funzionato; altrimenti i risultati letti."""
+    def _replay(self, steps: list, mode: str, saved: bool = True):
+        """Riesegue una procedura già riuscita (o un comando diretto), senza AI. None = non ha funzionato; altrimenti i risultati letti."""
         t = self.task
         self.allowed = modules.allowed_tools("computer", list(tools.TOOLS))
-        self._event("info", "Uso la procedura salvata, senza AI")
+        self._event("info", "Uso la procedura salvata, senza AI" if saved else "Comando diretto: non serve l'AI")
         read = []
         for name, args in steps:
             STOP.check()
@@ -332,9 +339,10 @@ class Agent:
             if reply and t.get("replayed"):
                 macros.forget(t["request"])  # la procedura non ha soddisfatto: si dimentica
             if fresh and cfg["macros"]:
-                steps = macros.find(t["request"])
+                saved = macros.find(t["request"])
+                steps = saved or macros.direct(t["request"])
                 if steps:
-                    read = self._replay(steps, cfg["mode"])
+                    read = self._replay(steps, cfg["mode"], bool(saved))
                     first = _first_message(t["request"], cfg["folders"])
                     if read is None:
                         macros.forget(t["request"])
@@ -347,10 +355,12 @@ class Agent:
                         reply = ("Le azioni richieste sono già state eseguite automaticamente. Rispondi alla richiesta "
                                  "usando solo questi risultati, senza dire di aver fatto altro:\n" + "\n".join(read)[-9000:])
                     else:
-                        t["replayed"], t["model"], t["seconds"] = True, "procedura salvata (senza AI)", round(time.time() - start, 1)
-                        t["result"] = ("Fatto con la procedura salvata, senza usare l'AI.\n\n"
+                        how = "la procedura salvata" if saved else "un comando diretto"
+                        t["replayed"], t["seconds"], t["ai_calls"] = True, round(time.time() - start, 1), 0
+                        t["model"] = "procedura salvata (senza AI)" if saved else "comando diretto (senza AI)"
+                        t["result"] = (f"Fatto con {how}, senza usare l'AI.\n\n"
                                        + context_manager.truncate(self.last_output, 600)
-                                       + "\n\nSe non è quello che volevi rispondi qui sotto: dimentico la procedura.")
+                                       + "\n\nSe non è quello che volevi rispondi qui sotto: ci penso con l'AI.")
                         t["messages"] = [{"role": "user", "content": first}, {"role": "assistant", "content": t["result"]}]
                         self._status("completata")
                         return
