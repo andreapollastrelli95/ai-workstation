@@ -57,6 +57,7 @@ DEFAULTS = {
     "folders": [],
     "compact_turns": 15,
     "vision": False,
+    "macros": True,
     "fallback_local": False,
     "active_project": 0,
     # collegamento al telefono (la chiave "anon" e' pubblica per natura: i dati sono protetti da RLS)
@@ -168,17 +169,49 @@ def kill_tree(proc):
         log.exception("taskkill fallito")
 
 
+# PowerShell impiega 2-3 secondi solo ad avviarsi: se ne tiene uno già pronto, in attesa dello script.
+# Ogni processo esegue un solo script e poi muore, quindi nulla passa da un comando all'altro.
+_BOOT = "[Console]::InputEncoding=[Text.Encoding]::UTF8;. ([ScriptBlock]::Create([Console]::In.ReadToEnd()))"
+_spare = []
+_spare_lock = threading.Lock()
+
+
+def _start_powershell():
+    from ..security import sandbox
+    return sandbox.start_process(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                                  base64.b64encode(_BOOT.encode("utf-16-le")).decode()], pipe_input=True)
+
+
+def _refill():
+    try:
+        with _spare_lock:
+            if not _spare:
+                _spare.append(_start_powershell())
+    except Exception:
+        log.exception("PowerShell di scorta non avviato")
+
+
+def prewarm():
+    threading.Thread(target=_refill, daemon=True).start()
+
+
 def powershell(script: str, args: dict | None = None, timeout: float = 60, stoppable: bool = True) -> str:
-    """Esegue PowerShell. `args` arriva nello script come $a (JSON su variabile d'ambiente, niente iniezioni)."""
+    """Esegue PowerShell. `args` arriva nello script come $a (JSON in base64, niente iniezioni)."""
     if stoppable:
         STOP.check()
+    packed = base64.b64encode(json.dumps(args or {}).encode()).decode()
     full = ("$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
-            "$a = if($env:AIWS_ARGS){$env:AIWS_ARGS | ConvertFrom-Json}else{$null};\n" + script)
+            f"$a = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{packed}')) | ConvertFrom-Json;\n"
+            + script + "\nexit 0\n")
     from ..security import sandbox
-    code, out, errors = sandbox.run_process(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand",
-         base64.b64encode(full.encode("utf-16-le")).decode()],
-        timeout=timeout, env={"AIWS_ARGS": json.dumps(args or {})}, stoppable=stoppable)
+    with _spare_lock:
+        started = _spare.pop() if _spare else None
+    if started and started[0].poll() is not None:
+        started = None
+    started = started or _start_powershell()
+    prewarm()
+    code, out, errors = sandbox.run_process([], timeout=timeout, stoppable=stoppable, started=started,
+                                            data=full.encode("utf-8"))
     if errors.startswith("#< CLIXML"):
         import re
         errors = " ".join(re.findall(r'<S S="Error">(.*?)</S>', errors)).replace("_x000D__x000A_", " ").strip()

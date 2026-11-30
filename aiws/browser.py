@@ -143,8 +143,8 @@ def _page() -> _Socket:
                           "--disable-features=msImplicitSignin,msEdgeImplicitSignin", "--disable-component-update",
                           "--disk-cache-size=52428800", "about:blank"],
                          env=sandbox.clean_env())
-        for _ in range(40):
-            STOP.sleep(0.5)
+        for _ in range(100):
+            STOP.sleep(0.2)
             port = _port()
             if port:
                 break
@@ -172,15 +172,24 @@ return {url:location.href,title:document.title,text:(main?main.innerText:'').rep
 })()"""
 
 
-def _snapshot(page: _Socket) -> str:
-    for _ in range(30):
-        STOP.sleep(0.5)
+def _wait_page(page: _Socket, seconds: float = 12):
+    """Pronta quando il testo smette di crescere: subito sulle pagine veloci, con pazienza su quelle lente."""
+    previous, stable = None, 0
+    for _ in range(int(seconds / 0.15)):
+        STOP.sleep(0.15)
         try:
-            if _eval(page, "document.readyState") == "complete":
-                break
-        except RuntimeError:
+            state, length = _eval(page, "[document.readyState, document.body ? document.body.innerText.length : 0]")
+        except (RuntimeError, TypeError):  # la pagina sta cambiando
+            previous, stable = None, 0
             continue
-    STOP.sleep(1.5)
+        stable = stable + 1 if state != "loading" and length == previous else 0
+        previous = length
+        if stable >= (2 if state == "complete" else 8):
+            return
+
+
+def _snapshot(page: _Socket) -> str:
+    _wait_page(page)
     s = _eval(page, _SNAPSHOT)
     if s["url"].startswith("http"):
         try:
@@ -194,8 +203,8 @@ def _snapshot(page: _Socket) -> str:
 
 
 def _navigated(page: _Socket, before: str, seconds: float) -> bool:
-    for _ in range(int(seconds / 0.5)):
-        STOP.sleep(0.5)
+    for _ in range(int(seconds / 0.2)):
+        STOP.sleep(0.2)
         try:
             if _eval(page, "location.href") != before:
                 return True
@@ -257,6 +266,7 @@ def click(index: int) -> str:
 
     def go(page):
         _eval(page, f"document.querySelector('[data-aiws=\"{int(index)}\"]').click()")
+        STOP.sleep(0.4)  # il tempo di avviare l'eventuale navigazione
         return _snapshot(page)
     return _with_page(go)
 

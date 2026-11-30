@@ -177,6 +177,18 @@ tool("run_code", "Esegue codice del progetto: program 'python' o 'node', args co
 TOOLS["run_code"]["schema"]["function"]["parameters"]["properties"]["args"]["items"] = {"type": "string"}
 
 
+def _only_agent(a):
+    raise RuntimeError("do_steps viene eseguito dall'agente, un passo alla volta.")
+
+
+tool("do_steps", "Esegue in sequenza più azioni già note (massimo 8) con una sola risposta: es. aprire un'app, premere diversi pulsanti, poi leggere la finestra. Si ferma al primo errore. Metti per ultima la lettura di verifica.",
+     {"steps": ("array", "elenco di azioni")}, _only_agent, READ, lambda a: "Eseguo più azioni di seguito")
+TOOLS["do_steps"]["schema"]["function"]["parameters"]["properties"]["steps"]["items"] = {
+    "type": "object", "properties": {"tool": {"type": "string", "description": "nome dello strumento"},
+                                     "args": {"type": "string", "description": "argomenti in JSON, es. {\"window\":\"Calcolatrice\",\"name\":\"Sette\"}"}},
+    "required": ["tool", "args"]}
+
+
 def schemas(vision: bool = False, allowed: set | None = None) -> list:
     extra = [{"type": "function", "function": {"name": "set_plan", "description": "Comunica all'utente il piano in 2-6 passi brevi. Chiamalo per primo.",
               "parameters": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "string"}}}, "required": ["steps"]}}}]

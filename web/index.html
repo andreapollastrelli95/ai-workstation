@@ -93,6 +93,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid 
   <label>Autonomia</label><select id="smode" class="full"><option value="prudente">Prudente — conferma ogni modifica</option><option value="normale">Normale — conferma le operazioni importanti</option><option value="autonomo">Autonomo limitato — sequenze più lunghe, stesse conferme obbligatorie</option></select>
   <label><input type="checkbox" id="vision"> Consenti di inviare a Gemini l'immagine della finestra su cui lavora (di norma si invia solo testo)</label>
   <label><input type="checkbox" id="fallback_local"> Se Gemini non risponde, continua con LM Studio sul PC (lento)</label>
+  <label><input type="checkbox" id="macros"> Ricorda le procedure riuscite e ripetile senza AI <span id="macroCount"></span></label><button onclick="forgetMacros()">Dimentica le procedure</button>
   <label>Massimo azioni per attività</label><input type="number" id="max_actions">
   <label>Tempo massimo in secondi</label><input type="number" id="max_seconds">
   <label>Cartelle autorizzate (una per riga)</label><textarea id="folders" rows="4"></textarea>
@@ -239,7 +240,7 @@ function show(t){
  shown=t;showChat(t);const busy=t.status==='in corso'||t.status==='attende autorizzazione';
  $('undoCard').classList.toggle('hide',!t.undo||busy);$('undoText').textContent=`${t.undo} modifiche annullabili.`;
  $('planCard').classList.toggle('hide',!t.plan.length);$('plan').replaceChildren(...t.plan.map(s=>el('li',{textContent:s})));
- $('resCard').classList.toggle('hide',!t.result);$('who').textContent=t.model?'Ha risposto: '+t.model:'';
+ $('resCard').classList.toggle('hide',!t.result);$('who').textContent=(t.model?'Ha risposto: '+t.model:'')+(t.seconds?` · ${t.seconds} s`:'')+(t.ai_calls?` · ${t.ai_calls} richieste AI`:'');
  const k=t.id+t.status+t.result.length+':'+(t.chat||[]).length;
  if(k!==extraKey){extraKey=k;loadArts(t);$('auditText').textContent='';loadAudit();
   const matrix=jsonBlock(t.result,'opzioni'),quiz=jsonBlock(t.result,'domande');let text=t.result;
@@ -274,8 +275,9 @@ const showRemote=r=>{$('remoteState').textContent='Stato: '+(r.linked?r.status+'
 const remoteConnect=guard(async()=>{const r=await api('/api/remote',{action:'connect',email:$('remoteEmail').value,password:$('remotePassword').value});$('remotePassword').value='';showRemote(r);say('PC collegato. Scrivi sul telefono il codice qui sotto.')});
 const remoteCode=guard(async()=>showRemote(await api('/api/remote',{action:'code'})));
 const remoteOff=guard(async()=>{if(confirm('Scollegare il telefono da questo PC?'))showRemote(await api('/api/remote',{action:'disconnect'}))});
-const loadSettings=guard(async()=>{showRemote(await api('/api/remote'));const s=await header();for(const k of ['provider','lmstudio_model','gemini_model','max_actions','max_seconds'])$(k).value=s[k];$('smode').value=s.mode;$('vision').checked=s.vision;$('fallback_local').checked=s.fallback_local;$('folders').value=s.folders.join('\n');$('gemini_key').value='';$('keyState').textContent=s.has_gemini_key?'(già salvata ✓)':'(non inserita)'});
-async function save(){const d={vision:$('vision').checked,fallback_local:$('fallback_local').checked,mode:$('smode').value,folders:$('folders').value.split('\n')};for(const k of ['provider','lmstudio_model','gemini_model','max_actions','max_seconds','gemini_key'])d[k]=$(k).value;await api('/api/settings',d);state.task=null;await header();$('model').textContent=d.provider==='gemini'?'Gemini · '+d.gemini_model:'LM Studio · '+d.lmstudio_model}
+const loadSettings=guard(async()=>{showRemote(await api('/api/remote'));const s=await header();for(const k of ['provider','lmstudio_model','gemini_model','max_actions','max_seconds'])$(k).value=s[k];$('smode').value=s.mode;$('vision').checked=s.vision;$('fallback_local').checked=s.fallback_local;$('macros').checked=s.macros;$('macroCount').textContent=`(${s.macro_count} salvate)`;$('folders').value=s.folders.join('\n');$('gemini_key').value='';$('keyState').textContent=s.has_gemini_key?'(già salvata ✓)':'(non inserita)'});
+async function save(){const d={macros:$('macros').checked,vision:$('vision').checked,fallback_local:$('fallback_local').checked,mode:$('smode').value,folders:$('folders').value.split('\n')};for(const k of ['provider','lmstudio_model','gemini_model','max_actions','max_seconds','gemini_key'])d[k]=$(k).value;await api('/api/settings',d);state.task=null;await header();$('model').textContent=d.provider==='gemini'?'Gemini · '+d.gemini_model:'LM Studio · '+d.lmstudio_model}
+const forgetMacros=guard(async()=>{await api('/api/settings',{clear_macros:true});say('Procedure dimenticate.');loadSettings()});
 const saveSettings=guard(async()=>{await save();say('Impostazioni salvate.');loadSettings()});
 const testProvider=guard(async()=>{await save();say('Provo il collegamento… (il modello locale può impiegare un minuto)');const r=await api('/api/test_provider',{});say(r.message);loadSettings()});
 const quit=guard(async()=>{await api('/api/quit',{});close()});

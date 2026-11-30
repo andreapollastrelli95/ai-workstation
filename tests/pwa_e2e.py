@@ -116,6 +116,7 @@ def main():
         ws = browser._Socket(next(t for t in browser._http(port, "/json/list") if str(server.server_port) in t["url"])["webSocketDebuggerUrl"])
         js = lambda c: browser._eval(ws, c)
         ws.call("Runtime.enable")
+        ws.call("Emulation.setFocusEmulationEnabled", enabled=True)  # come un telefono con l'app in primo piano
         js("window.__err=[];addEventListener('error',e=>__err.push(e.message));addEventListener('unhandledrejection',e=>__err.push(String(e.reason)))")
         text = lambda i: js(f"document.getElementById('{i}').textContent")
         shown = lambda i: js(f"!document.getElementById('{i}').classList.contains('hide')")

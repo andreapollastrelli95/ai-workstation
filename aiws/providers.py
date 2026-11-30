@@ -1,26 +1,59 @@
 """Provider AI con formato OpenAI: LM Studio (locale) e Gemini (endpoint compatibile). Nessun passaggio automatico tra provider."""
 import json
 import os
+import re
 import threading
 import time
+from collections import deque
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .core import STOP, decrypt, load_config, log
+from .core import DATA, STOP, decrypt, load_config, log
 from .security import sandbox
 
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai"
-GEMINI_PREFERRED = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-2.5-flash"]
+# Solo modelli del piano gratuito. I "lite" (veloci e con più richieste al giorno) fanno il lavoro normale;
+# i Flash pieni intervengono quando qualcosa va storto.
+GEMINI_FAST = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]
+GEMINI_STRONG = ["gemini-3.5-flash", "gemini-2.5-flash"]
+PER_MINUTE = 14  # margine sotto il limite gratuito dei lite
+RECENT = {}      # modello -> istanti delle ultime richieste
 
 
-COOLDOWN = {}  # modello -> istante fino a cui non riprovarlo
+def _load_cooldown() -> dict:
+    try:
+        saved = json.loads((DATA / "cooldown.json").read_text(encoding="utf-8"))
+        return {m: t for m, t in saved.items() if t > time.time()}
+    except Exception:
+        return {}
+
+
+COOLDOWN = _load_cooldown()  # modello -> istante fino a cui non usarlo (vale anche dopo il riavvio)
+
+
+def _pause(model: str, seconds: float):
+    COOLDOWN[model] = time.time() + seconds
+    try:
+        (DATA / "cooldown.json").write_text(json.dumps(COOLDOWN), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _busy(model: str) -> float:
+    """Secondi da attendere per non superare il limite al minuto."""
+    calls = RECENT.setdefault(model, deque())
+    while calls and time.time() - calls[0] > 60:
+        calls.popleft()
+    return max(0.0, 60 - (time.time() - calls[0])) if len(calls) >= PER_MINUTE else 0.0
 
 
 class ProviderError(Exception):
-    def __init__(self, message: str, retry: bool = False):
+    def __init__(self, message: str, retry: bool = False, kind: str = "", wait: float = 0):
         super().__init__(message)
         self.retry = retry
+        self.kind = kind  # quota | sovraccarico | tempo
+        self.wait = wait
 
 
 def _request(url: str, key: str = "", body: dict | None = None, timeout: float = 30) -> dict:
@@ -34,19 +67,23 @@ def _request(url: str, key: str = "", body: dict | None = None, timeout: float =
         with opener.open(req, timeout=timeout) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")[:300]
+        full = e.read().decode("utf-8", "replace")
+        detail = full[:300]
         log.warning("provider HTTP %s %s", e.code, detail)
         if e.code in (401, 403) or e.code == 400 and "api key" in detail.lower() or e.code == 400 and "API_KEY" in detail:
             raise ProviderError("Chiave API non valida o non autorizzata. Controlla le Impostazioni.")
         if e.code == 429:
-            raise ProviderError("Quota o limite di richieste del provider raggiunto. Riprova più tardi o cambia provider.", True)
+            # quota giornaliera: inutile riprovare presto; limite al minuto: basta poco
+            hint = re.search(r'"retryDelay":\s*"(\d+)', full)
+            wait = 3600 if "PerDay" in full else min(600, int(hint.group(1)) + 1) if hint else 65
+            raise ProviderError("Quota o limite di richieste del provider raggiunto. Riprova più tardi o cambia provider.", True, "quota", wait)
         if e.code in (500, 502, 503, 504):
-            raise ProviderError(f"Il provider è momentaneamente non disponibile (errore {e.code}).", True)
+            raise ProviderError(f"Il provider è momentaneamente non disponibile (errore {e.code}).", True, "sovraccarico", 300)
         raise ProviderError(f"Il provider ha rifiutato la richiesta (errore {e.code}): {detail}", e.code == 404)
     except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
         reason = getattr(e, "reason", e)
         if isinstance(reason, TimeoutError) or "timed out" in str(reason):
-            raise ProviderError("Il provider non ha risposto in tempo.", True)
+            raise ProviderError("Il provider non ha risposto in tempo.", True, "tempo", 180)
         local = "127.0.0.1" in url or "localhost" in url
         raise ProviderError(("LM Studio non risponde: controlla che il server locale sia attivo." if local
                              else "Nessuna connessione al provider: controlla Internet.") + f" ({reason})", True)
@@ -118,6 +155,8 @@ class Provider:
         else:
             self.key, self.url = "", self.cfg["lmstudio_url"].rstrip("/")
         self.model = ""
+        self.strong = False  # True: prova prima i modelli pieni
+        self.calls = 0
 
     def prepare(self):
         try:
@@ -137,14 +176,18 @@ class Provider:
                 self.models = [chosen]
             else:
                 available = gemini_models(self.key)
-                self.models = [m for m in GEMINI_PREFERRED if m in available][:4]
+                self.models = [m for m in GEMINI_FAST if m in available][:3] + [m for m in GEMINI_STRONG if m in available][:2]
                 if not self.models:
                     raise ProviderError("Nessun modello Gemini Flash disponibile per questa chiave.")
         else:
             _prepare_lmstudio(self.cfg)
             self.models = [self.cfg["lmstudio_model"]]
-        self.models.sort(key=lambda m: COOLDOWN.get(m, 0) > time.time())
-        self.model = self.models[0]
+        self.model = self._order()[0]
+
+    def _order(self) -> list:
+        """Prima i modelli disponibili ora; tra quelli, i veloci (o i pieni se serve aiuto)."""
+        return sorted(self.models, key=lambda m: (COOLDOWN.get(m, 0) > time.time(), _busy(m) > 0,
+                                                 (m in GEMINI_STRONG) != self.strong))
 
     @property
     def label(self) -> str:
@@ -159,7 +202,7 @@ class Provider:
             timeout = 300
         else:
             body.update(max_tokens=12000)
-            timeout = 120
+            timeout = 60
         data = _request(self.url + "/chat/completions", self.key, body, timeout)
         try:
             choice = data["choices"][0]
@@ -175,26 +218,33 @@ class Provider:
         return message
 
     def _attempts(self, messages, tools) -> dict:
-        """Tentativi limitati (3, o uno per modello), ruotando tra i modelli dello stesso provider."""
-        last = None
+        """Tentativi limitati. Se un modello è occupato si passa subito al successivo, senza attendere."""
+        last, previous = None, None
         tries = max(3, len(self.models))
         for attempt in range(tries):
-            self.model = self.models[attempt % len(self.models)]
+            order = self._order()
+            model = order[0]
+            if model == previous:  # nessuna alternativa libera: piccola attesa prima di insistere
+                STOP.sleep(min(6, 2 * attempt))
+            if self.name == "gemini":
+                wait = _busy(model)
+                if wait:
+                    STOP.sleep(min(wait, 30))
+                RECENT.setdefault(model, deque()).append(time.time())
+            self.model = previous = model
+            self.calls += 1
             try:
                 return self._once(messages, tools)
             except ProviderError as e:
                 last = e
-                if "Quota" in str(e):
-                    COOLDOWN[self.model] = time.time() + 600
-                if not e.retry or attempt == tries - 1:
+                if e.kind and len(self.models) > 1:
+                    _pause(model, e.wait)
+                if not e.retry:
                     break
-                STOP.sleep(min(6, 2 * (attempt + 1)))
         raise last
 
     def chat(self, messages, tools) -> dict:
         """La chiamata gira in un thread: STOP la abbandona subito."""
         message = _abandonable(lambda: self._attempts(messages, tools))
         message.pop("reasoning_content", None)
-        # il modello attivo diventa il primo scelto alle chiamate successive
-        self.models.sort(key=lambda m: m != self.model)
         return message

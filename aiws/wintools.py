@@ -1,11 +1,14 @@
 """Finestre, tastiera, mouse, UI Automation, screenshot/OCR e informazioni di sistema."""
 import ctypes
+import os
+import subprocess
 import time
 from ctypes import wintypes
 from pathlib import Path
 
-from . import safety
-from .core import DATA, STOP, powershell
+from . import safety, uia
+from .core import DATA, STOP, Stopped, log, powershell
+from .security import sandbox
 
 user32 = ctypes.windll.user32
 kernel32 = ctypes.windll.kernel32
@@ -79,7 +82,7 @@ def focus(window: str) -> dict:
         if foreground()["id"] == target["id"]:
             return target
         bring_to_front(target["id"])
-        STOP.sleep(0.3)
+        STOP.sleep(0.12)
     if foreground()["id"] == target["id"]:
         return target
     raise RuntimeError(f"Windows non consente di portare in primo piano '{target['title']}'.")
@@ -156,7 +159,7 @@ def press_keys(window: str, keys: str) -> str:
         _send(vk=c)
     for c in reversed(codes):
         _send(vk=c, flags=2)
-    STOP.sleep(0.5)
+    STOP.sleep(0.2)
     return f"Premuto {keys} in '{target['title']}'. Finestra attiva ora: '{foreground()['title']}'"
 
 
@@ -211,7 +214,7 @@ def _type_slowly(target: dict, text: str):
 def type_text(window: str, text: str) -> str:
     target = focus(window)
     text = text.replace("\r\n", "\n")
-    STOP.sleep(0.6)  # le app appena aperte perdono i primi tasti
+    STOP.sleep(0.25)  # le app appena aperte perdono i primi tasti
     previous = _clipboard()
     if previous is None:  # non distruggo immagini o file negli appunti
         _type_slowly(target, text)
@@ -223,12 +226,16 @@ def type_text(window: str, text: str) -> str:
                 raise RuntimeError("La finestra attiva è cambiata: scrittura annullata per sicurezza.")
             for vk, flags in ((0x11, 0), (0x56, 0), (0x56, 2), (0x11, 2)):
                 _send(vk=vk, flags=flags)
-            time.sleep(0.6)
+            time.sleep(0.3)  # l'app legge gli appunti prima che li ripristini
         finally:
             _clipboard(previous)
-    STOP.sleep(0.8)
-    content = read_window(str(target["id"]))
-    verified = " ".join(text.split())[:300] in " ".join(content.split())
+    wanted = " ".join(text.split())[:300]
+    for _ in range(8):  # si controlla subito e si riprova: niente attese inutili
+        STOP.sleep(0.15)
+        content = read_window(str(target["id"]))
+        verified = wanted in " ".join(content.split())
+        if verified:
+            break
     return (f"VERIFICA: testo {'PRESENTE' if verified else 'NON trovato'} nella finestra '{foreground()['title']}'.\n"
             f"Contenuto letto:\n{content[:1500]}")
 
@@ -269,6 +276,13 @@ $all=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Wi
 def read_window(window: str) -> str:
     target = find_window(window)
     safety.check_window(target["title"], target["process"])
+    if uia.available():
+        try:
+            return uia.read(target["id"]) or "Nessun elemento leggibile: prova read_screen (OCR)."
+        except Stopped:
+            raise
+        except Exception as e:
+            log.warning("lettura interna non riuscita, uso PowerShell: %r", e)
     script = _UIA + r"""
 $n=0
 $all=@($all) | sort { try{ if($_.Current.ControlType.ProgrammaticName -match 'Document|Edit'){0}else{1} }catch{1} }
@@ -291,6 +305,24 @@ foreach($el in $all){
 
 def click_element(window: str, name: str) -> str:
     target = focus(window)
+    if uia.available():
+        for attempt in range(12):  # le app appena aperte popolano i controlli con ritardo
+            try:
+                done = uia.activate(target["id"], name)
+            except Stopped:
+                raise
+            except Exception as e:
+                log.warning("clic interno non riuscito: %r", e)
+                done = None
+            if done:
+                STOP.sleep(0.12)
+                return done + f". Finestra attiva: '{foreground()['title']}'"
+            STOP.sleep(0.25)
+        try:
+            available = "; ".join(uia.names(target["id"]))
+        except Exception:
+            available = "(usa read_window)"
+        raise ValueError(f"Elemento '{name}' non trovato. Nomi disponibili: {available}")
     script = _UIA + r"""
 $hits=@($all | ? { try{ $_.Current.Name -eq $a.name }catch{$false} })
 if(!$hits){ $hits=@($all | ? { try{ $_.Current.Name -and $_.Current.Name.ToLower().Contains($a.name.ToLower()) }catch{$false} }) }
@@ -397,7 +429,7 @@ $os=Get-CimInstance Win32_OperatingSystem; $cpu=Get-CimInstance Win32_Processor 
 Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | % { "Disco $($_.DeviceID) totale $([math]::Round($_.Size/1GB)) GB, libero $([math]::Round($_.FreeSpace/1GB)) GB" }
 Get-PhysicalDisk | % { "Unita fisica: $($_.FriendlyName) $($_.MediaType) salute=$($_.HealthStatus)" }
 $bat=Get-CimInstance Win32_Battery; if($bat){"Batteria: $($bat.EstimatedChargeRemaining)%"}
-$bad=@(Get-CimInstance Win32_PnPEntity | ? { $_.ConfigManagerErrorCode -ne 0 }); "Dispositivi con errori: $($bad.Count) $(($bad | select -First 5 -Expand Name) -join ', ')"
+$bad=@(Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0'); "Dispositivi con errori: $($bad.Count) $(($bad | select -First 5 -Expand Name) -join ', ')"
 """,
     "processi": r"""
 $c=(Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
@@ -470,20 +502,53 @@ def open_app(name: str) -> str:
         raise safety.Blocked("Applicazione sensibile: aprila manualmente.")
     before = {w["id"] for w in windows()}
     target = ALIASES.get(name.strip().lower())
-    if target:
-        powershell("Start-Process $a.t", {"t": target})
+    if target:  # avvio diretto, senza PowerShell
+        if target.endswith(":"):
+            os.startfile(target)
+        else:
+            subprocess.Popen([target], env=sandbox.clean_env())
     else:
-        out = powershell(
-            "$h=@(Get-StartApps | ? Name -eq $a.n); if(!$h){$h=@(Get-StartApps | ? Name -like \"*$($a.n)*\")};"
-            "if($h){ Start-Process \"shell:AppsFolder\\$($h[0].AppID)\"; \"OK $($h[0].Name)\" }else{'NO'}", {"n": name})
-        if not out.startswith("OK"):
+        apps = _start_apps()
+        low = name.strip().lower()
+        hit = next((x for x in apps if x[0].lower() == low), None) or next((x for x in apps if low in x[0].lower()), None)
+        if not hit:
             raise ValueError(f"Applicazione '{name}' non trovata. Usa system_info categoria applicazioni.")
-        if safety.FORBIDDEN_APPS.search(out[3:]):
+        if safety.FORBIDDEN_APPS.search(hit[0]):
             raise safety.Blocked("Applicazione vietata.")
-    for _ in range(16):
-        STOP.sleep(0.5)
+        subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + hit[1]], env=sandbox.clean_env())
+    for _ in range(80):
+        STOP.sleep(0.1)
         new = [w for w in windows() if w["id"] not in before]
         if new:
-            STOP.sleep(1)
+            _settle(new[0]["id"])
+            new = [w for w in windows() if w["id"] not in before] or new
             return "Aperta. Nuova finestra: " + "; ".join(f"id={w['id']} '{w['title']}' [{w['process']}]" for w in new[:3])
     return "Avviata, ma non vedo una nuova finestra (forse era già aperta). Usa list_windows."
+
+
+_APPS = []
+
+
+def _start_apps() -> list:
+    """[(nome, id)] delle applicazioni installate, letto una volta sola."""
+    if not _APPS:
+        out = powershell('Get-StartApps | % { "$($_.Name)`t$($_.AppID)" }', timeout=60)
+        _APPS.extend(tuple(line.split("\t", 1)) for line in out.splitlines() if "\t" in line)
+    return _APPS
+
+
+def _settle(window_id: int):
+    """Attende che i controlli della nuova finestra smettano di cambiare (al massimo 2,5 s)."""
+    if not uia.available():
+        STOP.sleep(1)
+        return
+    previous = -1
+    for _ in range(16):
+        STOP.sleep(0.15)
+        try:
+            size = len(uia.read(window_id, 40))
+        except Exception:
+            size = -1
+        if size > 20 and size == previous:
+            return
+        previous = size

@@ -14,9 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import __version__, agent, documents, modules, providers, remote, wintools
+from . import __version__, agent, documents, macros, modules, providers, remote, wintools
 from .browser import edge_path
-from .core import DATA, STOP, artifacts, audit, db, encrypt, load_config, log, rollback, save_config
+from .core import DATA, STOP, artifacts, audit, db, encrypt, load_config, log, prewarm, rollback, save_config
 from . import safety
 from .security import sandbox
 
@@ -41,6 +41,7 @@ TOKEN = token()
 def public_settings() -> dict:
     cfg = load_config()
     cfg["has_gemini_key"] = bool(cfg.pop("gemini_key_enc"))
+    cfg["macro_count"] = macros.count()
     for key in ("remote_refresh_enc", "remote_secret_enc", "supabase_key"):
         cfg.pop(key, None)
     return cfg
@@ -62,7 +63,9 @@ def change_settings(data: dict) -> dict:
         changes["lmstudio_url"] = url
     if "active_project" in data:
         changes["active_project"] = db.project(data["active_project"])["id"] if data["active_project"] else 0
-    for key in ("vision", "fallback_local"):
+    if data.get("clear_macros"):
+        macros.clear()
+    for key in ("vision", "fallback_local", "macros"):
         if key in data:
             changes[key] = data[key] is True
     for key, low, high in (("max_actions", 3, 100), ("max_seconds", 60, 3600), ("compact_turns", 5, 100)):
@@ -168,6 +171,7 @@ class Handler(BaseHTTPRequestHandler):
                     task["module"] = t.get("module", "computer")
                     task["project"] = t.get("project")
                     task["chat"] = t.get("chat", [])
+                    task["seconds"], task["ai_calls"] = t.get("seconds"), t.get("ai_calls")
                 return self._send(200, {"running": AGENT.running, "task": task, "pending": AGENT.pending,
                                         "undo": rollback.pending(t["id"]) if t else 0,
                                         "hotkey": HOTKEY["ok"], "version": __version__})
@@ -342,6 +346,7 @@ def main():
     agent.recover()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=hotkey_loop, daemon=True).start()
+    prewarm()
     threading.Thread(target=REMOTE.loop, daemon=True).start()
     headless = "--no-window" in sys.argv
 

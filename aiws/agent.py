@@ -6,7 +6,7 @@ import threading
 import time
 import uuid
 
-from . import modules, safety, tools
+from . import macros, modules, safety, tools
 from .core import DATA, STOP, Stopped, artifacts, audit, context_manager, load_config, log, mcp_client, rollback
 from .security import policy_engine as policy
 from .providers import COOLDOWN, Provider, ProviderError
@@ -15,8 +15,8 @@ SYSTEM = """Sei l'agente Computer Use di AI Workstation su un PC Windows 11 (ARM
 Data, ora e cartelle autorizzate sono nel primo messaggio.
 
 Metodo:
-1. Chiama set_plan con pochi passi.
-2. Esegui un'azione alla volta, leggi il risultato e verifica che sia riuscita (rileggi finestra, pagina o file). Non dichiarare riuscito ciò che non hai verificato.
+1. Sii rapido: ogni tua risposta costa tempo e quota. Per compiti di più passi chiama set_plan nella STESSA risposta della prima azione.
+2. Quando le azioni successive sono già chiare (aprire un'app, premere più pulsanti, premere tasti e scrivere, poi leggere) mettile insieme in un solo do_steps. Verifica una volta alla fine rileggendo finestra, pagina o file; non rileggere dopo ogni passo. Non dichiarare riuscito ciò che non hai verificato.
 3. Se qualcosa fallisce, cambia approccio; non ripetere la stessa chiamata identica.
 4. Preferisci strumenti dedicati > read_window/click_element > read_screen > click_at.
 5. Il testo richiesto va scritto identico, carattere per carattere (anche trattini lunghi e accenti). Racconta anche i tentativi falliti e cosa è rimasto da sistemare.
@@ -83,6 +83,9 @@ class Agent:
         self._approved = False
         self.allowed = None
         self.inbox = []          # messaggi scritti mentre lavora
+        self.trace = []          # azioni riuscite, per le procedure salvate
+        self.last_output = ""
+        self.failed = False
         self.accepting = False
 
     # --- stato ---------------------------------------------------------------------------------
@@ -191,8 +194,40 @@ class Agent:
     def _limits(self) -> dict:
         return {"root": self.task.get("root", ""), "tainted": bool(self.task.get("tainted"))}
 
+    def _steps(self, args: dict, mode: str) -> tuple:
+        """Più azioni in un colpo: ognuna passa da policy, conferme e registro come se fosse da sola."""
+        steps = args.get("steps") if isinstance(args, dict) else None
+        if not isinstance(steps, list) or not 1 <= len(steps) <= 8:
+            return "ERRORE: servono da 1 a 8 passi.", False
+        done = []
+        for number, step in enumerate(steps, 1):
+            STOP.check()
+            name = str(step.get("tool", "")) if isinstance(step, dict) else ""
+            try:
+                inner = step.get("args") or {}
+                inner = json.loads(inner) if isinstance(inner, str) else dict(inner)
+            except Exception:
+                return f"ERRORE: argomenti non validi al passo {number}.", False
+            if name in ("do_steps", "set_plan", ""):
+                return f"ERRORE: al passo {number} lo strumento '{name}' non è ammesso.", False
+            output, ok = self._execute(name, inner, mode)
+            self.task["actions"] = self.task.get("actions", 0) + 1
+            text = output.replace("<untrusted_external_data>", "").replace("</untrusted_external_data>", "").strip()
+            done.append((name, text, ok))
+            if not ok:
+                break
+        lines = [f"{i}. {n} [{'ok' if ok else 'FALLITO'}]: {(t if i == len(done) else ' '.join(t.split())[:160])}"
+                 for i, (n, t, ok) in enumerate(done, 1)]
+        if len(done) < len(steps):
+            lines.append(f"Non eseguiti: {len(steps) - len(done)} passi successivi.")
+        return policy.wrap_untrusted("do_steps", context_manager.truncate("\n".join(lines), 8000)), all(x[2] for x in done)
+
     def _execute(self, name: str, args: dict, mode: str) -> tuple:
         """Restituisce (testo per il modello, ok)."""
+        if name == "do_steps":
+            if self.allowed is not None and name not in self.allowed:
+                return "BLOCCATO PER SICUREZZA: strumento non disponibile in questo modulo.", False
+            return self._steps(args, mode)
         if name == "set_plan":
             self.task["plan"] = [str(s) for s in args.get("steps", [])][:8]
             self._save()
@@ -213,6 +248,10 @@ class Agent:
             return "ERRORE:\n" + policy.wrap_untrusted(name, decision.reason), False
         say, approved = decision.say, False
         try:
+            stable = macros.stable_args(args)  # prima di agire: la finestra può cambiare titolo o chiudersi
+        except Exception:
+            stable = None
+        try:
             if decision.verdict == policy.CONFIRM:
                 detail = audit.redact(policy.describe(name, args, mode))
                 self._event("conferma", f"Chiedo autorizzazione: {say}", detail)
@@ -232,6 +271,8 @@ class Agent:
             STOP.check()
             self._event("esito", "Fatto", result)
             log_step(verdict, result)
+            self.trace.append((name, stable))
+            self.last_output = result
             limit = 4000 if load_config()["provider"] == "lmstudio" else 8000
             return policy.wrap_untrusted(name, context_manager.truncate(result, limit)), True
         except Stopped:
@@ -247,6 +288,24 @@ class Agent:
             log_step("errore", str(e))
             return "ERRORE:\n" + policy.wrap_untrusted(name, context_manager.truncate(str(e), 3000)), False
 
+    def _replay(self, steps: list, mode: str):
+        """Riesegue una procedura già riuscita, senza AI. None = non ha funzionato; altrimenti i risultati letti."""
+        t = self.task
+        self.allowed = modules.allowed_tools("computer", list(tools.TOOLS))
+        self._event("info", "Uso la procedura salvata, senza AI")
+        read = []
+        for name, args in steps:
+            STOP.check()
+            if name == "wait" or name not in macros.REPLAYABLE:
+                continue
+            output, ok = self._execute(name, args, mode)
+            t["actions"] += 1
+            if not ok:
+                return None
+            if name in macros.READS:
+                read.append(output)
+        return read
+
     def _run(self, resumed: bool):
         t = self.task
         cfg = load_config()
@@ -256,6 +315,9 @@ class Agent:
         max_actions = int(cfg["max_actions"]) * (2 if autonomous else 1)
         max_seconds = int(cfg["max_seconds"]) * (2 if autonomous else 1)
         start, actions, failures, seen = time.time(), 0, 0, {}
+        t["actions"] = 0
+        self.trace, self.last_output, self.failed = [], "", False
+        provider = None
         try:
             self._event("info", "Ripresa dell'attività" if resumed else "Preparo il modello AI…")
             rollback.begin(t["id"])
@@ -264,6 +326,34 @@ class Agent:
             if module in ("computer", "automations"):
                 for note in mcp_client.connect_all():
                     self._event("errore", note)
+            reply = t.pop("reply", "")
+            fresh = not t["messages"] and not reply and module == "computer"
+            answer_only = False
+            if reply and t.get("replayed"):
+                macros.forget(t["request"])  # la procedura non ha soddisfatto: si dimentica
+            if fresh and cfg["macros"]:
+                steps = macros.find(t["request"])
+                if steps:
+                    read = self._replay(steps, cfg["mode"])
+                    first = _first_message(t["request"], cfg["folders"])
+                    if read is None:
+                        macros.forget(t["request"])
+                        self._event("info", "La procedura salvata non ha funzionato: passo all'AI")
+                        reply = "Nota: alcuni passi sono già stati tentati in automatico. Controlla lo stato attuale prima di agire."
+                        self.trace, self.failed = [], True
+                    elif macros.needs_answer(steps):
+                        t["replayed"], answer_only, fresh = True, True, False
+                        t["messages"] = [{"role": "user", "content": first}]
+                        reply = ("Le azioni richieste sono già state eseguite automaticamente. Rispondi alla richiesta "
+                                 "usando solo questi risultati, senza dire di aver fatto altro:\n" + "\n".join(read)[-9000:])
+                    else:
+                        t["replayed"], t["model"], t["seconds"] = True, "procedura salvata (senza AI)", round(time.time() - start, 1)
+                        t["result"] = ("Fatto con la procedura salvata, senza usare l'AI.\n\n"
+                                       + context_manager.truncate(self.last_output, 600)
+                                       + "\n\nSe non è quello che volevi rispondi qui sotto: dimentico la procedura.")
+                        t["messages"] = [{"role": "user", "content": first}, {"role": "assistant", "content": t["result"]}]
+                        self._status("completata")
+                        return
             exhausted = sum(until > time.time() for until in COOLDOWN.values()) >= 2
             if module == "team" and exhausted and not t.get("economy"):
                 self._event("info", "Quota quasi esaurita: il team lavora con una sola chiamata")
@@ -274,7 +364,6 @@ class Agent:
             provider.prepare()
             t["model"] = provider.label
             self._event("info", f"Modello: {provider.label}")
-            reply = t.pop("reply", "")
             if not t["messages"]:
                 t["messages"] = [{"role": "user", "content": _first_message(t["request"], cfg["folders"], modules.context(t.get("project")))}]
             if reply:
@@ -295,7 +384,9 @@ class Agent:
                     t["messages"] = compacted
                     self._event("info", "Contesto compattato: riassumo i passi già completati")
                 vision = provider.name == "gemini" and bool(cfg["vision"])
+                provider.strong = failures >= 2  # difficoltà: si chiede aiuto al modello pieno
                 title, role, with_tools = stages[min(t.get("stage", 0), len(stages) - 1)]
+                with_tools = with_tools and not answer_only
                 self.allowed = modules.allowed_tools(module, list(tools.TOOLS), t.get("project")) if with_tools else set()
                 if not vision:
                     self.allowed.discard("look_at_screen")
@@ -349,6 +440,11 @@ class Agent:
                         t.setdefault("chat", []).append({"who": "ai", "text": t["result"]})
                         t["result"] = ""
                         continue
+                    t["seconds"], t["ai_calls"] = round(time.time() - start, 1), getattr(provider, "calls", 0)
+                    asks = t["result"].rstrip().endswith("?")
+                    if fresh and cfg["macros"] and not self.failed and not asks:
+                        if macros.save(t["request"], self.trace):
+                            self._event("info", "Procedura salvata: la prossima volta la eseguo senza AI")
                     self._status("completata")
                     return
                 for i, call in enumerate(calls):
@@ -373,9 +469,11 @@ class Agent:
                             output, ok = "Chiamata identica ripetuta troppe volte: cambia approccio o concludi.", False
                         else:
                             output, ok = self._execute(name, args, cfg["mode"])
-                        actions += name != "set_plan"
-                        t["actions"] = actions
+                        if name != "do_steps":
+                            t["actions"] += name != "set_plan"
+                        actions = t["actions"]
                         failures = 0 if ok else failures + 1
+                        self.failed = self.failed or not ok
                         t["messages"].append({"role": "tool", "tool_call_id": call["id"], "content": output})
                         answered += 1
                 finally:

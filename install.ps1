@@ -26,6 +26,12 @@ foreach ($f in Get-ChildItem "$src\aiws" -Recurse -Filter *.py) {
     Copy-Item $f.FullName $target -Force
 }
 Copy-Item "$src\web\*" "$dst\web" -Force
+# unica libreria esterna: comtypes (gratuita, puro Python). Senza, l'app funziona comunque ma più lenta.
+if (!(Test-Path "$dst\vendor\comtypes")) {
+    & "$py\python.exe" -m pip install --quiet --disable-pip-version-check --target "$dst\vendor" "comtypes==1.5.0"
+    if ($LASTEXITCODE -ne 0) { Write-Warning "comtypes non installato: userò PowerShell (più lento)." }
+    Remove-Item "$dst\vendor\bin" -Recurse -Force -ErrorAction SilentlyContinue
+}
 Copy-Item "$src\run.pyw" $dst -Force
 & "$py\python.exe" "$src\make_icon.py" "$dst\aiws.ico"
 

@@ -115,6 +115,12 @@ COSA NON FA
 Banche, pagamenti, password, terminali e registro sono bloccati di proposito.
 I file eliminati vanno nel Cestino.
 
+PROCEDURE SALVATE (per andare veloce)
+  Quando un compito riesce, l'app ricorda i passi. La volta dopo, se scrivi la STESSA richiesta,
+  li rifa' senza AI; se deve leggere dei dati chiede all'AI una sola volta per rispondere.
+  Le conferme restano. Se il risultato non va bene, rispondi nella chat: la procedura si dimentica.
+  Impostazioni: puoi spegnerle o premere "Dimentica le procedure".
+
 PROBLEMI COMUNI
   "Quota o limite raggiunto": la quota gratuita Gemini è finita; aspetta o usa un'altra chiave.
   "Chiave API non valida": reinseriscila nelle Impostazioni e premi "Salva e prova".
@@ -127,3 +133,35 @@ PROBLEMI COMUNI
   Spazio occupato: puoi cancellare a mano le vecchie cartelle in backups (perdi quei Rollback).
   L'app non si apre: guarda %LOCALAPPDATA%\AI Workstation\logs\app.log
   Dati, cronologia e copie di sicurezza: %LOCALAPPDATA%\AI Workstation
+
+
+=====================================================================
+COME FUNZIONA - IN PAROLE SEMPLICI
+=====================================================================
+Scrivi cosa vuoi. L'intelligenza artificiale decide i passi, l'app li esegue sul computer
+(apre programmi, preme pulsanti, legge finestre e pagine web), controlla il risultato e ti risponde.
+Prima di cancellare, inviare o modificare cose importanti ti chiede il permesso. Non inserisce mai
+password e non entra in banche o pagamenti. Tutto cio' che usa e' gratuito.
+
+=====================================================================
+COME FUNZIONA - PARTE TECNICA
+=====================================================================
+Linguaggio: Python 3.12+ (libreria standard) + comtypes (gratuita, puro Python). Windows ARM64 e x64.
+Ciclo: richiesta -> modello (formato OpenAI) -> chiamata a strumento -> policy engine (perimetro,
+  rischio, conferma) -> esecuzione -> risultato al modello -> verifica -> risposta.
+Osservazione: nessuno screenshot di norma. Finestre: UI Automation dentro il processo. Web: Edge con
+  profilo separato, controllato via DevTools (testo ed elementi della pagina). Schermo: OCR solo se serve.
+Modelli: Gemini gratuito, prima i "flash-lite"; i Flash pieni dopo due errori di fila. Un modello in
+  quota esaurita, sovraccarico o lento viene messo in pausa (anche dopo il riavvio) e si passa subito
+  al successivo. Non piu' di 14 richieste al minuto per modello. LM Studio come alternativa locale.
+Velocita': strumento do_steps (piu' azioni con una sola richiesta, ognuna con le sue conferme);
+  procedure salvate (aiws/macros.py); un PowerShell gia' pronto per i comandi di sistema;
+  attese basate sullo stato reale di finestre e pagine invece che su tempi fissi.
+Dati: %LOCALAPPDATA%\AI Workstation (chiave cifrata da Windows, attivita', registro, copie).
+Sorgenti e test: python -m unittest discover -s tests
+
+MISURE sul PC di sviluppo (una prova per riga, 30/11/2026)
+  Calcolatrice 7x6 con i pulsanti: prima 141 s, ora 7,6 s; ripetuta 3,6-4 s.
+  Meteo con Edge:                  prima  25 s, ora 6-8 s; ripetuta 3,6 s.
+  Dei 141 s iniziali, 107 erano attese per un modello sovraccarico: dipende anche dal servizio di Google.
+

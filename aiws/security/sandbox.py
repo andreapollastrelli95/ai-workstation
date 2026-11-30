@@ -102,20 +102,27 @@ def _job(proc, memory_mb: int):
     return handle
 
 
+def start_process(args: list, cwd: str | None = None, env: dict | None = None, memory_mb: int = 2048,
+                  pipe_input: bool = False) -> tuple:
+    """Avvia il processo isolato senza attenderlo. Restituisce (processo, job)."""
+    WORKDIR.mkdir(exist_ok=True)
+    folder = resolve_path(cwd) if cwd else WORKDIR
+    proc = subprocess.Popen(args, cwd=folder, stdin=subprocess.PIPE if pipe_input else subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=clean_env(env), creationflags=NO_WINDOW)
+    return proc, _job(proc, memory_mb)
+
+
 def run_process(args: list, cwd: str | None = None, timeout: float = 60, env: dict | None = None,
-                stoppable: bool = True, memory_mb: int = 2048) -> tuple:
+                stoppable: bool = True, memory_mb: int = 2048, started: tuple | None = None,
+                data: bytes | None = None) -> tuple:
     """Restituisce (codice, stdout, stderr). `cwd` deve stare nel perimetro; di default una cartella dedicata."""
     if stoppable:
         STOP.check()
-    WORKDIR.mkdir(exist_ok=True)
-    folder = resolve_path(cwd) if cwd else WORKDIR
-    proc = subprocess.Popen(args, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            env=clean_env(env), creationflags=NO_WINDOW)
-    job = _job(proc, memory_mb)
+    proc, job = started or start_process(args, cwd, env, memory_mb, data is not None)
     if stoppable:
         STOP.track(proc)
     try:
-        out, err = proc.communicate(timeout=timeout)
+        out, err = proc.communicate(input=data, timeout=timeout)
     except subprocess.TimeoutExpired:
         kill_tree(proc)
         proc.communicate()
