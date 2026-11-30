@@ -56,6 +56,20 @@ def _element_risk(a):
     return DANGER if safety.RISKY_LABEL.search(a["name"]) else WRITE
 
 
+def _web_label(index) -> str:
+    try:
+        info = browser.element_info(index)
+        return f"«{(info['label'] or info['name'] or info['id'] or info['tag'])[:60]}»"
+    except Exception:
+        return f"l'elemento {index}"
+
+
+def _select_risk(a):
+    info = browser.element_info(a["index"])
+    risky = safety.RISKY_LABEL.search(a["option"] + " " + info["label"]) or safety.MESSAGING.search(info["url"])
+    return DANGER if risky else WRITE
+
+
 def _web_click_risk(a):
     info = browser.element_info(a["index"])
     if info["submit"] or safety.RISKY_LABEL.search(info["label"]):
@@ -132,12 +146,17 @@ tool("browser_search", "Cerca sul web con Microsoft Edge e legge i risultati.", 
      lambda a: browser.search(a["query"]), READ, lambda a: f"Cerco su Edge: {a['query']}")
 tool("browser_open", "Apre un indirizzo in Edge e legge la pagina.", {"url": (S, "indirizzo")},
      lambda a: browser.open_url(a["url"]), lambda a: (safety.check_url(a["url"]), READ)[1], lambda a: f"Apro in Edge: {a['url']}")
-tool("browser_read", "Rilegge la pagina corrente di Edge. contains mostra solo le righe che contengono il testo.", {"contains?": (S, "filtro")},
+tool("browser_read", "Rilegge la pagina corrente di Edge. contains cerca in tutta la pagina testo ed elementi che lo contengono.", {"contains?": (S, "filtro")},
      lambda a: browser.read_page(a.get("contains", "")), READ, lambda a: "Leggo la pagina web")
 tool("browser_click", "Clic su un elemento numerato della pagina.", {"index": (I, "numero [n]")},
-     lambda a: browser.click(a["index"]), _web_click_risk, lambda a: f"Clic sull'elemento {a['index']} della pagina")
+     lambda a: browser.click(a["index"]), _web_click_risk, lambda a: f"Clic su {_web_label(a['index'])} nella pagina")
 tool("browser_type", "Scrive in un campo numerato della pagina.", {"index": (I, "numero [n]"), "text": (S, "testo"), "press_enter?": (B, "premi Invio dopo")},
-     lambda a: browser.fill(a["index"], a["text"], bool(a.get("press_enter"))), _fill_risk, lambda a: f"Compilo un campo web: «{a['text'][:80]}»")
+     lambda a: browser.fill(a["index"], a["text"], bool(a.get("press_enter"))), _fill_risk, lambda a: f"Scrivo «{a['text'][:80]}» in {_web_label(a['index'])}")
+tool("browser_select", "Sceglie una voce in un menu a tendina (elementi select). Per pallini e caselle usa browser_click.", {"index": (I, "numero [n]"), "option": (S, "testo della voce")},
+     lambda a: browser.select(a["index"], a["option"]), _select_risk,
+     lambda a: f"Scelgo «{a['option'][:60]}» in {_web_label(a['index'])}")
+tool("browser_scroll", "Scorre la pagina e la rilegge.", {"direction": (S, "giu, su, fine o inizio")},
+     lambda a: browser.scroll(a["direction"]), READ, lambda a: "Scorro la pagina web")
 
 PATH = (S, "percorso completo, oppure Desktop/..., Documenti/..., Download/..., Immagini/...")
 tool("list_dir", "Elenca una cartella autorizzata.", {"path": PATH}, lambda a: files.list_dir(a["path"]), READ, lambda a: f"Guardo la cartella {a['path']}")

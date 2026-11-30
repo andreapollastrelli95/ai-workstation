@@ -10,7 +10,7 @@ ALLOW, CONFIRM, DENY, INVALID = "consentito", "conferma", "bloccato", "non valid
 # strumenti che portano nel contesto dati privati, e strumenti che possono farli uscire
 PRIVATE = {"read_file", "search_code", "read_window", "read_screen", "look_at_screen", "run_powershell", "run_code",
            "type_text", "click_element"}
-OUTBOUND = {"browser_open", "browser_search", "browser_type", "browser_click"}
+OUTBOUND = {"browser_open", "browser_search", "browser_type", "browser_click", "browser_select"}
 CHANGES = {"write_file", "write_document", "apply_diff", "move_file", "delete_file", "make_dir", "run_code"}
 PATH_ARGS = ("path", "source", "destination", "cwd")
 URL_ARGS = ("url", "uri")
@@ -93,10 +93,11 @@ REASONS = {
     "click_element": "Il pulsante può inviare, eliminare, acquistare o salvare.",
     "browser_click": "Il clic può inviare dati o confermare un'operazione sul sito.",
     "browser_type": "Compila un campo che può inviare dati a un sito.",
+    "browser_select": "La scelta nel menu può avviare un'operazione sul sito.",
 }
 LABELS = {"path": "File o cartella", "source": "Da", "destination": "A", "window": "Programma", "name": "Elemento",
           "text": "Testo", "keys": "Tasti", "code": "Comando", "action": "Azione", "content": "Nuovo contenuto",
-          "search": "Testo attuale", "replace": "Testo nuovo", "url": "Indirizzo", "x": "x", "y": "y"}
+          "search": "Testo attuale", "option": "Voce scelta", "index": "Numero dell'elemento", "replace": "Testo nuovo", "url": "Indirizzo", "x": "x", "y": "y"}
 
 
 def describe(name: str, args: dict, mode: str) -> str:
@@ -110,6 +111,11 @@ def describe(name: str, args: dict, mode: str) -> str:
     if mode == "prudente":
         lines.append("Sei in modalità Prudente: chiedo conferma per ogni modifica.")
     lines.append("")
+    if name.startswith("browser_") and "index" in args:
+        try:
+            lines.append(tools.TOOLS[name]["say"](args))  # il nome dell'elemento, non solo il numero
+        except Exception:
+            pass
     for key, value in args.items():
         value = str(value)
         lines.append(f"{LABELS.get(key, key)}: {value[:600]}" + ("…" if len(value) > 600 else ""))

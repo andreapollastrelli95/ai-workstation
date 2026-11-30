@@ -2,7 +2,7 @@
 from .core import db
 
 FILES = ["list_dir", "search_files", "read_file", "find_files", "search_code"]
-WEB = ["browser_search", "browser_open", "browser_read"]
+WEB = ["browser_search", "browser_open", "browser_read", "browser_scroll"]
 WRITE_DOCS = ["write_file", "write_document", "make_dir", "move_file", "delete_file", "apply_diff"]
 
 COMMON = """Sei un modulo di AI Workstation (PC Windows 11, italiano). Rispondi in italiano chiaro e ben strutturato in Markdown.
