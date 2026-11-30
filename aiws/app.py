@@ -362,16 +362,7 @@ def main():
                    font=("Segoe UI", 11, "bold"), bd=0, command=lambda: AGENT.stop("pulsante flottante")
                    ).pack(fill="both", expand=True)
     stop_window.withdraw()
-    badge = tkinter.Toplevel(root)
-    badge.title("AI Workstation STOP")
-    badge.overrideredirect(True)
-    badge.attributes("-topmost", True)
-    badge.geometry(f"300x40+{root.winfo_screenwidth() - 320}+{root.winfo_screenheight() - 110}")
-    tkinter.Button(badge, text="Telefono collegato \u2014 apri AI Workstation", bg="#1d2a47", fg="white", bd=0,
-                   font=("Segoe UI", 9), command=lambda: show_ui()).pack(side="left", fill="both", expand=True)
-    tkinter.Button(badge, text="Esci", bg="#2a344d", fg="white", bd=0, command=lambda: os._exit(0)).pack(side="right", fill="y")
-    badge.withdraw()
-    state = {"shown": False, "missing": time.time() + 30, "badge": False}
+    state = {"shown": False, "missing": time.time() + 30}
 
     def tick():
         running = AGENT.running
@@ -385,10 +376,6 @@ def main():
                 show_ui()
         if not headless:
             window = ui_window()
-            wanted = REMOTE.enabled and not window
-            if wanted != state["badge"]:
-                badge.deiconify() if wanted else badge.withdraw()
-                state["badge"] = wanted
             if running or window or REMOTE.enabled:
                 state["missing"] = time.time() + 8
             elif time.time() > state["missing"]:
