@@ -55,7 +55,7 @@ Non inventare numeri, indirizzi o nomi di comandi rapidi: se mancano chiedili in
 
   async function plan(history, key) {
     if (!key) return rules(history[history.length - 1].text);
-    const models = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest'];
+    const models = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
     const body = {
       system_instruction: {parts: [{text: SYSTEM + '\nOra: ' + new Date().toString()}]},
       contents: history.slice(-10).map(h => ({role: h.who === 'tu' ? 'user' : 'model', parts: [{text: h.text}]})),

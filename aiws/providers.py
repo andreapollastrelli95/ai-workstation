@@ -20,8 +20,8 @@ from .security import sandbox
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai"
 # Solo modelli del piano gratuito. I "lite" (veloci e con più richieste al giorno) fanno il lavoro normale;
 # i Flash pieni intervengono quando qualcosa va storto.
-GEMINI_FAST = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]
-GEMINI_STRONG = ["gemini-3.5-flash", "gemini-2.5-flash"]
+GEMINI_FAST = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"]
+GEMINI_STRONG = ["gemini-3.5-flash", "gemini-flash-latest"]
 PER_MINUTE = 14  # margine sotto il limite gratuito dei lite
 RECENT = {}      # modello -> istanti delle ultime richieste
 HEDGE = 7.0      # secondi senza risposta da un modello veloce prima di interpellare anche il successivo
