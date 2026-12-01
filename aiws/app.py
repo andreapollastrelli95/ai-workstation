@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import __version__, agent, documents, macros, modules, providers, remote, wintools
+from . import __version__, agent, cu, documents, macros, modules, providers, remote, wintools
 from .browser import edge_path
 from .core import DATA, STOP, artifacts, audit, db, encrypt, load_config, log, prewarm, rollback, save_config
 from . import safety
@@ -158,6 +158,8 @@ class Handler(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/":
             return self._send(200, (WEB / "index.html").read_bytes(), "text/html")
+        if u.path == "/cu.js":
+            return self._send(200, (WEB / "cu.js").read_bytes(), "text/javascript")
         icon = WEB.parent / "aiws.ico"
         if u.path == "/icon.ico" and icon.exists():
             return self._send(200, icon.read_bytes(), "image/x-icon")
@@ -172,9 +174,15 @@ class Handler(BaseHTTPRequestHandler):
                     task["project"] = t.get("project")
                     task["chat"] = t.get("chat", [])
                     task["seconds"], task["ai_calls"] = t.get("seconds"), t.get("ai_calls")
+                    if task["module"] == "advanced":
+                        task.update(steps=t.get("steps", []), progress=cu.progress(t), report=t.get("report", ""),
+                                    elapsed=cu.elapsed(t, AGENT.running), interventions=t.get("interventions", 0),
+                                    paused=AGENT.paused)
                 return self._send(200, {"running": AGENT.running, "task": task, "pending": AGENT.pending,
                                         "undo": rollback.pending(t["id"]) if t else 0,
                                         "hotkey": HOTKEY["ok"], "version": __version__})
+            if u.path == "/api/screen":
+                return self._send(200, cu.screen_png(), "image/png")
             if u.path == "/api/history":
                 return self._send(200, agent.history(30, q.get("module", ""), q.get("project") or None))
             if u.path == "/api/projects":
@@ -229,7 +237,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Indica la cartella del progetto, oppure collega una cartella al progetto attivo.")
                     fields["folder"] = str(sandbox.resolve_path(folder))
                     root = fields["folder"]
-                if module != "computer":
+                if module not in ("computer", "advanced"):
                     request = modules.compose(module, request, fields)
                 return self._send(200, {"id": AGENT.start(request, module=module, project=project,
                                                           economy=data.get("economy") is True, root=root)})
@@ -266,6 +274,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"id": task_id, "version": version})
             if path == "/api/reply":
                 return self._send(200, {"id": AGENT.say(str(data.get("id", "")), data.get("text", ""))})
+            if path == "/api/pause":
+                AGENT.pause(str(data.get("id", "")), data.get("paused") is True)
+                return self._send(200, {"ok": True})
+            if path == "/api/plan":
+                AGENT.edit_plan(str(data.get("id", "")), list(data.get("steps") or []))
+                return self._send(200, {"ok": True})
             if path == "/api/stop":
                 AGENT.stop("pulsante")
                 return self._send(200, {"ok": True})

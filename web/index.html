@@ -30,7 +30,11 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid 
 <main>
 <div id="msg" class="card hide" style="white-space:pre-wrap"></div>
 
-<section id="home"><h1>AI WORKSTATION</h1><div class="dim">La tua intelligenza artificiale personale.</div><div class="grid" id="tiles"></div></section>
+<section id="home"><h1>AI WORKSTATION</h1><div class="dim">La tua intelligenza artificiale personale.</div>
+ <button id="cuStar" onclick="go('advanced')" title="Scrivi un obiettivo: l'agente fa un piano, agisce, controlla il risultato e ti chiede il permesso per le cose importanti.">
+  <span class="star" aria-hidden="true">★</span><span><strong>CU AVANZATO</strong><small>Dimmi l'obiettivo: pianifico, agisco, verifico.</small></span></button>
+ <div class="grid" id="tiles"></div></section>
+<section id="cu" class="hide"></section>
 
 <section id="work" class="hide">
  <h1 id="title"></h1><div class="dim" id="subtitle"></div>
@@ -101,6 +105,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid 
  </div>
 </section>
 </main>
+<script src="/cu.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
@@ -128,8 +133,9 @@ for(const id of ORDER){const b=el('button',{className:'tile on',onclick:()=>go(i
 for(const id of ORDER.filter(i=>!['projects','automations'].includes(i)))$('sendTo').append(el('option',{value:id,textContent:M[id].n}));
 
 function go(id){
- const page=id==='home'||id==='settings'||id==='projects'?id:'work';
- for(const s of ['home','work','projects','settings'])$(s).classList.toggle('hide',s!==page);
+ const page=id==='advanced'?'cu':id==='home'||id==='settings'||id==='projects'?id:'work';
+ for(const s of ['home','work','projects','settings','cu'])$(s).classList.toggle('hide',s!==page);
+ if(page==='cu'){mod=id;cuOpen();return}
  if(id==='settings')loadSettings();if(id==='projects')loadProjects();
  if(page!=='work')return;
  if(mod!==id){viewing=null;extraKey='';shown=null;$('req').value='';clearPanel()}
@@ -258,6 +264,8 @@ async function poll(){
  state=await api('/api/state');const t=state.task,run=state.running;if(t)t.undo=state.undo;
  $('go').disabled=run;$('stopBtn').disabled=!run;$('stopTop').classList.toggle('hide',!run);
  $('hk').textContent=state.hotkey?'Interruzione immediata da qualsiasi finestra: Ctrl+Alt+Q':'⚠ Ctrl+Alt+Q è occupata da un altro programma: usa il pulsante STOP.';
+ cuRender(state);
+ if(t&&t.module==='advanced'){if(state.pending&&state.pending.id!==pendingId){pendingId=state.pending.id;go('advanced')}return}
  const p=state.pending;$('confirm').classList.toggle('hide',!p);
  if(p&&p.id!==pendingId){pendingId=p.id;$('ctitle').textContent=p.title;$('cdetail').textContent=p.detail;if(mod!==t.module||$('work').classList.contains('hide'))go(t.module);$('confirm').classList.remove('hide');$('confirm').scrollIntoView()}
  if(t){if(t.model)$('model').textContent=t.model;

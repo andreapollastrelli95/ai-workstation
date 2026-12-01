@@ -125,6 +125,17 @@ COMANDI DIRETTI E PROCEDURE SALVATE (per andare veloce)
   Le conferme restano. Se il risultato non va bene, rispondi nella chat: la procedura si dimentica.
   Impostazioni: puoi spegnere comandi diretti e procedure, o premere "Dimentica le procedure".
 
+CU AVANZATO (la stella in alto nella Home)
+  Scrivi cosa vuoi OTTENERE, non i singoli clic. Esempio: "Organizza i file della cartella Download".
+  - Vedi il piano che si aggiorna: [OK] fatto, [...] in corso, [!] aspetta il tuo permesso.
+  - Pausa, Annulla (o Ctrl+Alt+Q), Riprendi; puoi anche cambiare il piano mentre lavora.
+  - Se serve ti fa una domanda: rispondi nel riquadro "Rispondi".
+  - Alla fine c'e' il Report (cosa ha fatto davvero), salvabile in Word.
+  - "Schermo dal vivo" mostra lo schermo solo a te.
+  Chiede il permesso prima di eliminare, scaricare, modificare un tuo file, spostare piu' di 3 file,
+  e per tutte le altre cose importanti. Non scarica programmi o installer. Dal telefono non c'e'.
+  Per provarlo senza rischi: "Crea nella cartella Documenti una cartella prova con un file ciao.txt".
+
 SUI SITI WEB
   Compila moduli, sceglie dai menu a tendina, scorre le pagine lunghe, segue le nuove schede e legge i
   riquadri dello stesso sito. NON legge i riquadri di altri siti (di solito pagamenti e pubblicita').
@@ -186,3 +197,7 @@ MISURE sul PC di sviluppo (una prova per riga, 30/11/2026)
   Compilare un modulo:            11,3 s -> 14,5 s -> 8,3 s
   Navigare un negozio di prova:   21,3 s ->  8,7 s -> 5,9 s
   Menu a tendina:             non provato ->  5,9 s -> 4,7 s
+
+  CU AVANZATO (parte tecnica): profilo "advanced" dello stesso motore; aiws/cu.py (piano update_plan,
+  verifica sul disco, report dal registro, cattura schermo), aiws/download.py (download_file),
+  web/cu.js (dashboard). Piano di sviluppo: CU_AVANZATO_ROADMAP.md; prove: CU_AVANZATO_BENCHMARK.md.

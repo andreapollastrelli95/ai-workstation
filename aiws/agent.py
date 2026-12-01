@@ -5,8 +5,9 @@ import re
 import threading
 import time
 import uuid
+from dataclasses import replace
 
-from . import macros, modules, safety, tools
+from . import cu, macros, modules, safety, tools
 from .core import DATA, STOP, Stopped, artifacts, audit, context_manager, load_config, log, mcp_client, rollback
 from .security import policy_engine as policy
 from .providers import COOLDOWN, Provider, ProviderError
@@ -45,6 +46,8 @@ def _first_message(request: str, folders: list, extra: str = "") -> str:
 def _system(module: str, role: str = "") -> str:
     if module in ("computer", "automations"):
         return SYSTEM
+    if module == "advanced":
+        return SYSTEM.replace("set_plan", "update_plan") + cu.PROMPT
     profile = modules.MODULES[module]
     return modules.COMMON + (modules.AGENTIC if profile["tools"] else "") + "\n" + (role or profile["text"])
 
@@ -87,6 +90,9 @@ class Agent:
         self.last_output = ""
         self.failed = False
         self.accepting = False
+        self.paused = False
+        self._idle = 0.0         # tempo in pausa o in attesa dell'utente: non conta nel limite
+        self._moves = 0
 
     # --- stato ---------------------------------------------------------------------------------
     @property
@@ -144,6 +150,7 @@ class Agent:
                              "project": int(project) if project else None, "economy": bool(economy), "stage": 0, "parts": [], "root": root, "tainted": False, "remote": bool(remote)}
             STOP.reset()
             self.pending = None
+            self.paused = False
             self.inbox = []
             self.accepting = True
             self._status("in corso")
@@ -165,15 +172,50 @@ class Agent:
             self.thread.join(5)  # stava terminando
         return self.start(resume_id=task_id, reply=text)
 
+    def pause(self, task_id: str, paused: bool):
+        """La pausa ha effetto prima della prossima azione o richiesta all'AI."""
+        if not self.running or self.task["id"] != task_id:
+            raise ValueError("Non c'è un'attività in corso da mettere in pausa.")
+        if paused != self.paused:
+            self.paused = paused
+            self.task["interventions"] = self.task.get("interventions", 0) + paused
+            self._event("info", "Pausa richiesta" if paused else "Riprendo")
+
+    def _hold(self):
+        STOP.check()
+        if not self.paused:
+            return
+        began = time.time()
+        self._status("in pausa")
+        while self.paused:
+            STOP.sleep(0.2)
+        self._idle += time.time() - began
+        self._status("in corso")
+
+    def edit_plan(self, task_id: str, steps: list):
+        texts = [str(s).strip()[:160] for s in steps if str(s).strip()][:10]
+        if not texts:
+            raise ValueError("Il piano è vuoto.")
+        with self.lock:
+            if not (self.running and self.accepting and self.task["id"] == task_id):
+                raise ValueError("L'attività non è in corso: scrivi la modifica nel riquadro Rispondi.")
+            cu.apply_plan(self.task, {"steps": texts})
+            self.task["interventions"] = self.task.get("interventions", 0) + 1
+            self.inbox.append("Ho modificato il piano. Da adesso segui questo, e aggiornalo con update_plan:\n"
+                              + "\n".join(f"{i}. {s}" for i, s in enumerate(texts, 1)))
+            self._event("info", "Piano modificato da te")
+
     def _drain(self) -> bool:
         with self.lock:
             waiting, self.inbox = self.inbox, []
         for text in waiting:
+            self.task["interventions"] = self.task.get("interventions", 0) + 1
             self.task.setdefault("chat", []).append({"who": "tu", "text": text})
             self.task["messages"].append({"role": "user", "content": text})
         return bool(waiting)
 
     def stop(self, source: str = "pulsante"):
+        self.paused = False
         STOP.trigger()
         self._answer.set()
         if self.running:
@@ -190,8 +232,11 @@ class Agent:
         self._answer.clear()
         self._approved = False
         self.pending = {"id": uuid.uuid4().hex, "title": title, "detail": detail}
+        self.task["interventions"] = self.task.get("interventions", 0) + 1
         self._status("attende autorizzazione")
+        began = time.time()
         answered = self._answer.wait(300)
+        self._idle += time.time() - began
         self.pending = None
         STOP.check()
         self._status("in corso")
@@ -215,7 +260,7 @@ class Agent:
                 inner = json.loads(inner) if isinstance(inner, str) else dict(inner)
             except Exception:
                 return f"ERRORE: argomenti non validi al passo {number}.", False
-            if name in ("do_steps", "set_plan", ""):
+            if name in ("do_steps", "set_plan", "update_plan", ""):
                 return f"ERRORE: al passo {number} lo strumento '{name}' non è ammesso.", False
             output, ok = self._execute(name, inner, mode)
             self.task["actions"] = self.task.get("actions", 0) + 1
@@ -235,6 +280,11 @@ class Agent:
             if self.allowed is not None and name not in self.allowed:
                 return "BLOCCATO PER SICUREZZA: strumento non disponibile in questo modulo.", False
             return self._steps(args, mode)
+        if name == "update_plan" and self.task.get("module") == "advanced":
+            output = cu.apply_plan(self.task, args)
+            self._save()
+            return output, True
+        self._hold()
         if name == "set_plan":
             self.task["plan"] = [str(s) for s in args.get("steps", [])][:8]
             self._save()
@@ -253,6 +303,11 @@ class Agent:
             self._event("errore", "Un passaggio non è riuscito", f"{name}: {decision.reason}")
             log_step("non valido", decision.reason)
             return "ERRORE:\n" + policy.wrap_untrusted(name, decision.reason), False
+        advanced = self.task.get("module") == "advanced"
+        # CU Avanzato: modificare un originale, o spostare più di pochi file, chiede sempre conferma
+        if advanced and decision.verdict == policy.ALLOW and (
+                name == "apply_diff" or name == "move_file" and self._moves >= cu.FREE_MOVES):
+            decision = replace(decision, verdict=policy.CONFIRM, risk=safety.DANGER)
         say, approved = decision.say, False
         try:
             stable = macros.stable_args(args, name)  # prima di agire: la finestra può cambiare titolo o chiudersi
@@ -279,6 +334,9 @@ class Agent:
             self._event("esito", "Fatto", result)
             log_step(verdict, result)
             self.trace.append((name, stable))
+            self._moves += name == "move_file"
+            if advanced:
+                self._observe(name, args)
             self.last_output = result
             limit = 4000 if load_config()["provider"] == "lmstudio" else 8000
             return policy.wrap_untrusted(name, context_manager.truncate(result, limit)), True
@@ -294,6 +352,30 @@ class Agent:
             self._event("errore", "Un passaggio non è riuscito", f"{name}: {e}")
             log_step("errore", str(e))
             return "ERRORE:\n" + policy.wrap_untrusted(name, context_manager.truncate(str(e), 3000)), False
+
+    def _observe(self, name: str, args: dict):
+        """Verifica: i file si controllano sul disco; dopo un'azione sull'interfaccia serve una rilettura."""
+        check = cu.check_files(name, args)
+        if check:
+            self.task.setdefault("checks", []).append(check)
+            self._event("esito" if check.startswith("Verificato") else "errore", check)
+        if name in cu.BLIND:
+            self.task["unverified"] = True
+        elif name in cu.LOOKS:
+            self.task["unverified"] = False
+
+    def _conclude(self, provider, began: float):
+        """Tempi e report del CU Avanzato, qualunque sia l'esito."""
+        t = self.task
+        t["seconds"] = round(time.time() - began, 1)
+        t["ai_calls"] = getattr(provider, "calls", 0)
+        if t.get("module") != "advanced":
+            return
+        try:
+            t["report"] = cu.report(t)
+            artifacts.save(t["id"], "report.md", t["report"])
+        except Exception as e:
+            log.warning("report non creato: %r", e)
 
     def _replay(self, steps: list, mode: str, saved: bool = True):
         """Riesegue una procedura già riuscita (o un comando diretto), senza AI. None = non ha funzionato; altrimenti i risultati letti."""
@@ -326,18 +408,21 @@ class Agent:
         if t.get("remote") and cfg["mode"] == "autonomo":
             cfg["mode"] = "normale"  # dal telefono mai autonomia estesa
         autonomous = cfg["mode"] == "autonomo"
-        max_actions = int(cfg["max_actions"]) * (2 if autonomous else 1)
-        max_seconds = int(cfg["max_seconds"]) * (2 if autonomous else 1)
+        long_goal = autonomous or t.get("module") == "advanced"
+        max_actions = int(cfg["max_actions"]) * (2 if long_goal else 1)
+        max_seconds = int(cfg["max_seconds"]) * (2 if long_goal else 1)
         start, actions, failures, seen = time.time(), 0, 0, {}
         t["actions"] = 0
         self.trace, self.last_output, self.failed = [], "", False
+        self._idle, self._moves, asked_check = 0.0, 0, False
+        t["started_at"] = start
         provider = None
         try:
             self._event("info", "Ripresa dell'attività" if resumed else "Preparo il modello AI…")
             rollback.begin(t["id"])
             tools.IMAGES.clear()
             module = t.get("module", "computer")
-            if module in ("computer", "automations"):
+            if module in ("computer", "automations", "advanced"):
                 for note in mcp_client.connect_all():
                     self._event("errore", note)
             reply = t.pop("reply", "")
@@ -389,9 +474,9 @@ class Agent:
                 t["messages"].append({"role": "user", "content":
                                       "L'attività era stata interrotta. Controlla lo stato attuale e completa ciò che manca, senza ripetere ciò che è già fatto."})
             while True:
-                STOP.check()
+                self._hold()
                 self._drain()
-                if actions >= max_actions or time.time() - start > max_seconds:
+                if actions >= max_actions or time.time() - start - self._idle > max_seconds:
                     t["result"] = "Ho raggiunto il limite di azioni o di tempo impostato. Puoi premere Riprendi per continuare."
                     self._status("interrotta")
                     return
@@ -407,9 +492,12 @@ class Agent:
                 self.allowed = modules.allowed_tools(module, list(tools.TOOLS), t.get("project")) if with_tools else set()
                 if not vision:
                     self.allowed.discard("look_at_screen")
+                schemas = tools.schemas(vision, self.allowed)
+                if module == "advanced" and schemas:
+                    schemas = [cu.PLAN_TOOL] + [s for s in schemas if s["function"]["name"] != "set_plan"]
                 try:
                     message = provider.chat([{"role": "system", "content": _system(module, role)}] + t["messages"],
-                                            tools.schemas(vision, self.allowed))
+                                            schemas)
                 except ProviderError as e:
                     if not (e.retry and provider.name == "gemini" and cfg["fallback_local"]):
                         raise
@@ -431,6 +519,12 @@ class Agent:
                 if not calls:
                     t["messages"].append({"role": "assistant", "content": message.get("content") or ""})
                     answer = (message.get("content") or "").strip()
+                    if module == "advanced" and t.get("unverified") and not asked_check and not answer.endswith("?"):
+                        asked_check = True  # una sola volta: non si dichiara riuscito ciò che non si è guardato
+                        self._event("info", "Chiedo di verificare il risultato prima di concludere")
+                        t["messages"].append({"role": "user", "content": "Prima di concludere verifica l'ultima azione "
+                                              "rileggendo la finestra, lo schermo o il file; poi rispondi."})
+                        continue
                     if module == "team" and not t.get("followup"):
                         t["parts"].append(f"## {title}\n_{provider.label}_\n\n{answer}")
                         t["result"] = "\n\n".join(t["parts"])
@@ -446,7 +540,7 @@ class Agent:
                     if module == "research":
                         t["result"] += _sources(t["id"])
                     saved = artifacts.from_result(t["id"], t["result"])
-                    if module not in ("computer", "automations"):
+                    if module not in ("computer", "automations", "advanced"):
                         saved.append(f"risultato.md v{artifacts.save(t['id'], 'risultato.md', t['result'])}")
                     if saved:
                         self._event("info", "Artefatti salvati: " + ", ".join(saved))
@@ -458,6 +552,9 @@ class Agent:
                         t["result"] = ""
                         continue
                     t["seconds"], t["ai_calls"] = round(time.time() - start, 1), getattr(provider, "calls", 0)
+                    if module == "advanced":
+                        t["status"] = "completata"
+                        self._conclude(provider, start)
                     asks = t["result"].rstrip().endswith("?")
                     if fresh and cfg["macros"] and not self.failed and not asks:
                         if macros.save(t["request"], self.trace):
@@ -487,7 +584,7 @@ class Agent:
                         else:
                             output, ok = self._execute(name, args, cfg["mode"])
                         if name != "do_steps":
-                            t["actions"] += name != "set_plan"
+                            t["actions"] += name not in ("set_plan", "update_plan")
                         actions = t["actions"]
                         failures = 0 if ok else failures + 1
                         self.failed = self.failed or not ok
@@ -518,6 +615,11 @@ class Agent:
             t["result"] = "Si è verificato un errore imprevisto. Puoi riprovare con «Riprendi»; il dettaglio è nel registro dell'app."
             self._event("errore", "Errore imprevisto", f"{type(e).__name__}: {e}")
             self._status("errore")
+        finally:
+            self.paused = False
+            if t.get("module") == "advanced" and t["status"] != "completata":
+                self._conclude(provider, start)
+                self._save()
 
 
 def history(limit: int = 30, module: str = "", project=None) -> list:
@@ -548,7 +650,7 @@ def load_task(task_id: str) -> dict:
 def recover():
     """All'avvio: le attività rimaste 'in corso' (app chiusa) diventano interrotte e riprendibili."""
     for item in history(200):
-        if item["status"] in ("in corso", "attende autorizzazione"):
+        if item["status"] in ("in corso", "attende autorizzazione", "in pausa"):
             t = load_task(item["id"])
             t["status"] = "interrotta"
             (DATA / "tasks" / f"{t['id']}.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")

@@ -2,7 +2,7 @@ import os
 import sys
 from pathlib import Path
 
-__version__ = "5.3.0"
+__version__ = "6.0.0"
 
 # librerie incluse con l'app (oggi solo comtypes, puro Python): accanto al programma installato
 for _base in (Path(__file__).resolve().parent.parent, Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "AI Workstation"):

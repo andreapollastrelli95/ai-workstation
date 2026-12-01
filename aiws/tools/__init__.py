@@ -1,7 +1,7 @@
 """Registro degli strumenti: schema per il modello, rischio e descrizione in italiano semplice."""
 import base64
 
-from .. import browser, documents, files, safety, wintools
+from .. import browser, documents, download, files, safety, wintools
 from . import code_tools
 from ..core import STOP, powershell
 from ..safety import DANGER, READ, WRITE
@@ -155,6 +155,10 @@ tool("browser_type", "Scrive in un campo numerato della pagina.", {"index": (I, 
 tool("browser_select", "Sceglie una voce in un menu a tendina (elementi select). Per pallini e caselle usa browser_click.", {"index": (I, "numero [n]"), "option": (S, "testo della voce")},
      lambda a: browser.select(a["index"], a["option"]), _select_risk,
      lambda a: f"Scelgo «{a['option'][:60]}» in {_web_label(a['index'])}")
+tool("download_file", "Scarica un file dal web in una cartella autorizzata (non programmi o installer).",
+     {"url": (S, "indirizzo del file"), "path": (S, "percorso completo del file da creare")},
+     lambda a: download.download(a["url"], a["path"]), lambda a: (download._target(a["path"]), DANGER)[1],
+     lambda a: f"Scarico un file da {a['url'][:90]}")
 tool("browser_scroll", "Scorre la pagina e la rilegge.", {"direction": (S, "giu, su, fine o inizio")},
      lambda a: browser.scroll(a["direction"]), READ, lambda a: "Scorro la pagina web")
 

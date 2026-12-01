@@ -11,7 +11,7 @@ Solo strumenti gratuiti.
 
 ## 2. Struttura
 - aiws/ – programma Python (providers.py = modelli, remote.py = comandi dal telefono, security/ = regole)
-- web/ – interfaccia sul PC
+- web/ – interfaccia sul PC (cu.js = CU Avanzato; vedi CU_AVANZATO_ROADMAP.md)
 - docs/ – app web per il telefono (GitHub Pages)
 - install.ps1 – installa e aggiorna
 - supabase/ – schema del database

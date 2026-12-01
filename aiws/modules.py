@@ -19,6 +19,7 @@ AGENTIC = "\nSe usi strumenti: chiama prima set_plan, poi un'azione alla volta e
 
 MODULES = {
     "computer": {"name": "Computer Use", "tools": None},  # tutti, tranne run_code
+    "advanced": {"name": "CU Avanzato", "tools": None},  # stessi strumenti, ciclo con piano e verifica (cu.py)
     "prompt": {"name": "Generatore di Prompt Eccellenti", "tools": [], "text": """
 Trasforma la richiesta grezza in un prompt eccellente per un modello AI. Non eseguire la richiesta.
 Formato obbligatorio:

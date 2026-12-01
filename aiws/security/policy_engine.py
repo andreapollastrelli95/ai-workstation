@@ -10,8 +10,8 @@ ALLOW, CONFIRM, DENY, INVALID = "consentito", "conferma", "bloccato", "non valid
 # strumenti che portano nel contesto dati privati, e strumenti che possono farli uscire
 PRIVATE = {"read_file", "search_code", "read_window", "read_screen", "look_at_screen", "run_powershell", "run_code",
            "type_text", "click_element"}
-OUTBOUND = {"browser_open", "browser_search", "browser_type", "browser_click", "browser_select"}
-CHANGES = {"write_file", "write_document", "apply_diff", "move_file", "delete_file", "make_dir", "run_code"}
+OUTBOUND = {"browser_open", "browser_search", "browser_type", "browser_click", "browser_select", "download_file"}
+CHANGES = {"download_file", "write_file", "write_document", "apply_diff", "move_file", "delete_file", "make_dir", "run_code"}
 PATH_ARGS = ("path", "source", "destination", "cwd")
 URL_ARGS = ("url", "uri")
 SYSTEM_PATH = re.compile(r"([a-z]:\\(windows|program files|programdata)|\\appdata\\|\.\.[\\/]|\$env|%\w+%)", re.I)
@@ -78,6 +78,7 @@ def evaluate(name: str, args, mode: str, allowed: set | None = None, root: str =
 
 
 REASONS = {
+    "download_file": "Scarica un file dal web: controlla il sito. Annullabile con Rollback.",
     "run_code": "ESEGUE codice sul tuo PC, con i tuoi permessi: non è isolato e non è annullabile. Leggi il file qui sotto.",
     "write_document": "Crea o sostituisce un documento (se esiste salvo una copia).",
     "delete_file": "Il file va nel Cestino e puoi anche annullare con Rollback.",
