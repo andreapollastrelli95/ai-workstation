@@ -1,5 +1,5 @@
 """Profili dei moduli: istruzioni, strumenti consentiti e composizione della richiesta. Il motore è uno solo."""
-from .core import db
+from .core import db, load_config
 
 FILES = ["list_dir", "search_files", "read_file", "find_files", "search_code"]
 WEB = ["browser_search", "browser_open", "browser_read", "browser_scroll"]
@@ -109,7 +109,7 @@ def compose(module: str, text: str, fields: dict) -> str:
 def context(project_id) -> str:
     """Memoria dell'utente e progetto attivo, da mettere nel primo messaggio."""
     parts = []
-    facts = db.memory()
+    facts = db.memory() if load_config()["memory_on"] else []
     if facts:
         parts.append("Preferenze e fatti salvati dall'utente:\n" + "\n".join(f"- {m['text']}" for m in facts[-30:]))
     if project_id:

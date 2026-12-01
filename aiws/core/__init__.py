@@ -60,6 +60,7 @@ DEFAULTS = {
     "macros": True,
     "fallback_local": False,
     "active_project": 0,
+    "memory_on": True,
     # collegamento al telefono (la chiave "anon" e' pubblica per natura: i dati sono protetti da RLS)
     "supabase_url": "https://wfzrajatbmwprdynkpck.supabase.co",
     "supabase_key": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndmenJhamF0Ym13cHJkeW5rcGNrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1Mjg1MzksImV4cCI6MjExMTEwNDUzOX0.uRPCySGhBzJ1FS7Y-LS-OEhx3JKB1qep2zvUbkvKjpc",

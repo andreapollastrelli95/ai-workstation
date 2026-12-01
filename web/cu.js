@@ -25,14 +25,6 @@
     ['Ricerca approfondita', 'Cerca informazioni su un argomento (chiedimi quale), apri almeno due fonti diverse e prepara un rapporto in Documenti.'],
     ['Automatizza una procedura', 'Voglio automatizzare un lavoro ripetitivo: chiedimi quale, poi eseguilo una volta passo per passo.']];
 
-  const TOOLS = [
-    ['🔧 PC Doctor', 'versione base: diagnosi senza modifiche', () => fill(EXAMPLES[0][1])],
-    ['💻 Software Research', 'versione base: confronta, non installa', () => fill(EXAMPLES[2][1])],
-    ['⚙️ Workflow', 'apre il modulo Automazioni', () => go('automations')],
-    ['🧠 Memoria', 'apre la memoria in I miei Progetti', () => go('projects')],
-    ['🛠️ Project Builder', 'apre il modulo Crea Software', () => go('code')],
-    ['🌐 Research Agent', 'apre il modulo Ricerca Web', () => go('research')]];
-
   const box = (title, ...kids) => el('div', { className: 'card' }, el('h3', { textContent: title }), ...kids);
   const button = (text, action, cls = '') => el('button', { textContent: text, onclick: action, className: cls });
   let built = false, task = null, viewing = null, lastStatus = '', shotTimer = 0, shotUrl = '', pendingShown = '', cleared = '';
@@ -51,6 +43,8 @@
     ui.resume = button('Riprendi attività', guard(async () => { viewing = null; await api('/api/start', { resume: task.id }); await poll(); }));
     ui.fresh = button('Nuovo task', () => { if (busy(task)) return say('C\'è un\'attività in corso: premi prima Annulla.', true); cleared = task ? task.id : ''; viewing = null; task = null; ui.goal.value = ''; draw(); ui.goal.focus(); });
     ui.status = el('span', { className: 'badge', textContent: 'pronto' });
+    ui.enqueue = button('Metti in coda', guard(async () => { await api('/api/cu', { action: 'queue', request: ui.goal.value }); ui.goal.value = ''; say('Messo in coda: parte appena finisce quello in corso.'); await poll(); }));
+    ui.queue = el('div', { id: 'cuQueue' }); ui.tools = cuTools(fill);
     ui.now = el('div', { className: 'dim' }); ui.bar = el('i'); ui.meta = el('div', { className: 'dim' });
     ui.confirmTitle = el('b'); ui.confirmDetail = el('div', { style: 'white-space:pre-wrap;word-break:break-word;margin-top:8px' });
     const reply = async ok => { ui.confirm.classList.add('hide'); await api('/api/confirm', { id: pendingShown, approved: ok }); await poll(); };
@@ -82,10 +76,10 @@
       el('div', { className: 'dim', textContent: 'Scrivi un obiettivo. L\'agente pianifica, agisce, verifica e ti chiede il permesso prima delle cose importanti. Ctrl+Alt+Q ferma tutto.' }),
       el('div', { className: 'card' }, ui.goal,
         el('div', { className: 'row' }, ...EXAMPLES.map(([name, text]) => el('button', { className: 'badge', textContent: name, onclick: () => fill(text) }))),
-        el('div', { className: 'row' }, ui.start, ui.pause, ui.cancel, ui.resume, ui.fresh, el('span', { style: 'flex:1' }), ui.status),
-        el('div', { className: 'cubar' }, ui.bar), ui.now, ui.meta),
-      ui.confirm, ui.planCard, ui.resultCard, ui.replyCard, ui.liveCard, ui.logCard, ui.reportCard,
-      box('Strumenti', el('div', { className: 'cutools' }, ...TOOLS.map(([name, hint, action]) => el('button', { onclick: action }, el('strong', { textContent: name }), el('small', { textContent: hint }))))),
+        el('div', { className: 'row' }, ui.start, ui.enqueue, ui.pause, ui.cancel, ui.resume, ui.fresh, el('span', { style: 'flex:1' }), ui.status),
+        el('div', { className: 'cubar' }, ui.bar), ui.now, ui.meta, ui.queue),
+      ui.confirm, ui.planCard, ui.resultCard, ui.tools.offer, ui.replyCard, ui.liveCard, ui.logCard, ui.reportCard,
+      ui.tools.root,
       box('📂 Task precedenti', ui.history));
     ui.goal.addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'Enter') start(); });
     draw();
@@ -159,15 +153,24 @@
     if (t.report && !running) pretty(ui.report, t.report);
   }
 
+  let queueKey = '';
+  function drawQueue() {
+    const items = state.queue || [], key = items.join('\n');
+    if (key === queueKey) return;
+    queueKey = key;
+    ui.queue.replaceChildren(...items.map((title, index) => el('div', { className: 'row' }, el('span', { className: 'dim', textContent: `In coda ${index + 1}: ${title}` }),
+      button('Togli', guard(async () => { await api('/api/cu', { action: 'unqueue', index }); await poll(); })))));
+  }
+
   window.cuOpen = () => { if (!built) build(); history().catch(() => {}); poll().catch(() => {}); };
   window.cuRender = s => {
     if (!built) return;
     const t = s.task;
     if (t && t.module === 'advanced' && (s.running || !viewing && t.id !== cleared)) {
+      if (!ui.goal.value || task && ui.goal.value === task.request) ui.goal.value = t.request;  // mai sopra ciò che stai scrivendo
       task = t; viewing = null;
-      if (!ui.goal.value) ui.goal.value = t.request;
     }
-    draw();
+    draw(); drawQueue(); ui.tools.after(task, s.running);
     const key = t ? t.id + t.status : '';
     if (key !== lastStatus) { lastStatus = key; history().catch(() => {}); }
   };

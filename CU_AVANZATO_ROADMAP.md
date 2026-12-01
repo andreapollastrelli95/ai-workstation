@@ -1,6 +1,6 @@
 # CU Avanzato — roadmap
 
-Aggiornata il 1 dicembre 2026. Fase 1 realizzata (versione 6.0.0).
+Aggiornata il 1 dicembre 2026. Versione 7.0.0: fasi 1-7 in forma essenziale; ciò che manca è nella tabella.
 
 ## 1. Analisi iniziale
 
@@ -24,24 +24,24 @@ Computer Use e gli altri moduli, Impostazioni, telefono (PWA), comandi diretti e
 | Browser Agent | `aiws/browser.py` |
 | Tool Manager | `aiws/tools/`, `aiws/download.py` |
 | Safety e permessi | `aiws/security/`, `aiws/safety.py` |
-| Memoria | `aiws/core/db.py`, `aiws/macros.py` |
+| Memoria, procedure, coda, orari | `aiws/planner.py`, `aiws/core/db.py`, `aiws/macros.py` |
+| PC Doctor | `aiws/doctor.py` |
+| Ricerca programmi | `aiws/software.py` |
 | Provider AI | `aiws/providers.py` |
 | Logging | `aiws/core/audit.py` |
-| Interfaccia | `web/index.html`, `web/cu.js` |
+| Interfaccia | `web/index.html`, `web/cu.js`, `web/cu_tools.js` |
 
-## 4. Piano per fasi
+## 4. Fasi e stato
 
-| Fase | Contenuto | Stato |
+| Fase | Fatto | Non fatto |
 |---|---|---|
-| 1 | Stella, dashboard, obiettivi, piano dinamico, pausa/annulla/modifica, verifica, permessi, report, schermo dal vivo, scaricamento file, benchmark | **fatta** |
-| 2 | Memoria del PC e dell'utente, procedure da salvare su proposta, esportazione, disattivazione | da fare (oggi: memoria manuale) |
-| 3 | Editor di workflow, duplicazione, pianificazione | da fare (oggi: Automazioni) |
-| 4 | PC Doctor: diagnosi strutturata (rilevato, probabile, prove, gravità, rischio) | da fare (oggi: versione base come obiettivo guidato) |
-| 5 | Ricerca software e installazione controllata, ricerca con tabelle e grafici | da fare (oggi: confronto, e `winget` con conferma non provato) |
-| 6 | Project Builder dentro CU Avanzato | da fare (oggi: modulo Crea Software) |
-| 7 | Coda di attività, notifiche, più agenti | da fare (oggi: un'attività alla volta, Team AI) |
-
-**Prossimo passo: Fase 2.** Memoria raccolta solo con il tuo consenso, visibile e cancellabile, e la domanda «Vuoi salvare questa procedura?» dopo un successo.
+| 1 | Stella, dashboard, piano dinamico, pausa/annulla/modifica, verifica, permessi, report, schermo, scaricamento | |
+| 2 Memoria | Voci visibili, modificabili, cancellabili; interruttore; informazioni del PC solo su richiesta; esportazione; «Vuoi salvare questa procedura?» | Apprendimento automatico (scelta voluta), importazione |
+| 3 Procedure | Crea, modifica, duplica, elimina, esegui, in coda, orario giornaliero | Condizioni e rami; esecuzione con l'app chiusa |
+| 4 PC Doctor | Diagnosi senza AI di 11 aree: rilevato, prove, probabile, proposta, rischio, gravità | Correzioni automatiche; temperature, driver, aggiornamenti mancanti |
+| 5 Programmi | Ricerca e dettagli dal catalogo winget; installazione tramite agente con conferma | Installazione completata mai provata; tabelle e grafici nella ricerca |
+| 6 Project Builder | Cartella nuova in Documenti e avvio di Crea Software | Modelli di progetto |
+| 7 Più lavori | Coda (massimo 10), STOP la svuota; Team AI raggiungibile | Esecuzioni in parallelo; la coda non sopravvive alla chiusura dell'app |
 
 ## 5. Cosa fa la Fase 1
 
@@ -60,7 +60,9 @@ Computer Use e gli altri moduli, Impostazioni, telefono (PWA), comandi diretti e
 - La verifica dopo un clic controlla che ci sia stata una rilettura, non che il risultato sia quello voluto.
 - Le modifiche fatte con comandi PowerShell o in finestre di altre app non hanno Rollback.
 - La quota gratuita (errori 429 e 503) può rallentare molto singole attività.
-- Un'attività alla volta.
+- Un'attività alla volta; le altre aspettano in coda.
+- Gli orari delle procedure valgono solo con l'app aperta (nessun avvio automatico con Windows); un orario passato da più di 10 minuti non viene recuperato.
+- Con una conferma senza risposta, l'agente in coda aspetta 5 minuti e poi la nega.
 - In `download_file` l'indirizzo è controllato prima della connessione: un DNS malevolo che cambia risposta tra i due momenti non è coperto.
 - Riquadri web di altri siti non letti.
 - Nel Blocco Note, un file con «code» nel nome fa chiedere conferma anche per tasti innocui (regola preesistente).
@@ -68,6 +70,6 @@ Computer Use e gli altri moduli, Impostazioni, telefono (PWA), comandi diretti e
 ## 7. Test
 
 - `python -m unittest discover -s tests` — motore e sicurezza, senza AI (`tests/test_cu.py` per CU Avanzato).
-- `python tests/cu_ui.py` — dashboard nell'interfaccia vera, con AI finta.
+- `python tests/cu_ui.py` e `python tests/cu_tools_ui.py` — dashboard e strumenti nell'interfaccia vera, con AI finta.
 - `python tests/benchmark_cu.py` — dieci compiti con l'AI vera: risultati in `CU_AVANZATO_BENCHMARK.md`.
 - `tests/stress.py`, `tests/conferma_ui.py`, `tests/pwa_e2e.py` — regressioni.

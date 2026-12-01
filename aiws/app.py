@@ -2,6 +2,7 @@
 import ctypes
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -14,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import __version__, agent, cu, documents, macros, modules, providers, remote, wintools
+from . import __version__, agent, cu, doctor, documents, macros, modules, planner, providers, remote, software, wintools
 from .browser import edge_path
 from .core import DATA, STOP, artifacts, audit, db, encrypt, load_config, log, prewarm, rollback, save_config
 from . import safety
@@ -26,6 +27,7 @@ UI_EVENTS = []
 AGENT = agent.Agent(UI_EVENTS.append)
 HOTKEY = {"ok": False}
 REMOTE = remote.Remote(AGENT)
+QUEUE = planner.Queue(AGENT)
 
 
 def token() -> str:
@@ -122,6 +124,71 @@ def remote_status() -> dict:
     return {"linked": REMOTE.enabled, "status": REMOTE.status, "email": load_config()["remote_email"]}
 
 
+def cu_get(q: dict):
+    what = q.get("what")
+    if what == "workflows":
+        return planner.workflows()
+    if what == "memory":
+        return {"on": load_config()["memory_on"], "items": db.memory()}
+    if what == "export":
+        return planner.export()
+    if what == "doctor":
+        return doctor.run()
+    if what == "software":
+        return software.search(q.get("q", ""))
+    if what == "details":
+        return {"text": software.details(q.get("id", ""))}
+    raise ValueError("Richiesta sconosciuta.")
+
+
+def cu_post(data: dict) -> dict:
+    action = data.get("action")
+    project = load_config()["active_project"] or None
+    if action == "queue":
+        QUEUE.add(data.get("request"))
+    elif action == "unqueue":
+        QUEUE.remove(int(data.get("index", -1)))
+    elif action == "save_workflow":
+        return {"id": planner.save_workflow(data)}
+    elif action == "duplicate":
+        return {"id": planner.duplicate(data.get("id"))}
+    elif action == "delete_workflow":
+        planner.delete(data.get("id"))
+    elif action == "run_workflow":
+        return {"id": AGENT.start(planner.request_of(data.get("id")), module="advanced", project=project)}
+    elif action == "queue_workflow":
+        QUEUE.add(planner.request_of(data.get("id")))
+    elif action == "memory":
+        planner.memory_action(dict(data.get("change") or {}))
+    elif action == "install":  # parte l'agente: l'installazione vera chiede conferma
+        return {"id": AGENT.start(software.install_request(data.get("package")), module="advanced", project=project,
+                                  careful=True)}
+    elif action == "project":
+        return {"id": new_project(data, project)}
+    else:
+        raise ValueError("Azione sconosciuta.")
+    return {"ok": True}
+
+
+def new_project(data: dict, project) -> str:
+    """Project Builder: crea una cartella nuova in Documenti e avvia lì il modulo Crea Software."""
+    name = str(data.get("name", "")).strip()
+    goal = str(data.get("goal", "")).strip()
+    if not re.fullmatch(r"[\w][\w .-]{0,40}", name) or name.endswith((".", " ")):
+        raise ValueError("Nome della cartella: lettere, numeri, spazi, trattini (massimo 40).")
+    if not goal:
+        raise ValueError("Descrivi che cosa deve fare il progetto.")
+    if AGENT.running:
+        raise ValueError("C'è già un'attività in corso.")
+    folder = sandbox.resolve_path(f"Documenti/{name}")
+    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+        raise ValueError(f"«{name}» esiste già in Documenti e non è vuota: scegli un altro nome.")
+    folder.mkdir(exist_ok=True)
+    audit.record("manuale", "", "make_dir", {"path": str(folder)}, "richiesto dall'utente", "ok")
+    request = modules.compose("code", goal, {"folder": str(folder)})
+    return AGENT.start(request, module="code", project=project, root=str(folder))
+
+
 def test_provider() -> str:
     STOP.reset() if not AGENT.running else None
     p = providers.Provider()
@@ -158,8 +225,8 @@ class Handler(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/":
             return self._send(200, (WEB / "index.html").read_bytes(), "text/html")
-        if u.path == "/cu.js":
-            return self._send(200, (WEB / "cu.js").read_bytes(), "text/javascript")
+        if u.path in ("/cu.js", "/cu_tools.js"):
+            return self._send(200, (WEB / u.path[1:]).read_bytes(), "text/javascript")
         icon = WEB.parent / "aiws.ico"
         if u.path == "/icon.ico" and icon.exists():
             return self._send(200, icon.read_bytes(), "image/x-icon")
@@ -179,8 +246,10 @@ class Handler(BaseHTTPRequestHandler):
                                     elapsed=cu.elapsed(t, AGENT.running), interventions=t.get("interventions", 0),
                                     paused=AGENT.paused)
                 return self._send(200, {"running": AGENT.running, "task": task, "pending": AGENT.pending,
-                                        "undo": rollback.pending(t["id"]) if t else 0,
+                                        "undo": rollback.pending(t["id"]) if t else 0, "queue": QUEUE.titles(),
                                         "hotkey": HOTKEY["ok"], "version": __version__})
+            if u.path == "/api/cu":
+                return self._send(200, cu_get(q))
             if u.path == "/api/screen":
                 return self._send(200, cu.screen_png(), "image/png")
             if u.path == "/api/history":
@@ -274,6 +343,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"id": task_id, "version": version})
             if path == "/api/reply":
                 return self._send(200, {"id": AGENT.say(str(data.get("id", "")), data.get("text", ""))})
+            if path == "/api/cu":
+                return self._send(200, cu_post(data))
             if path == "/api/pause":
                 AGENT.pause(str(data.get("id", "")), data.get("paused") is True)
                 return self._send(200, {"ok": True})
@@ -363,6 +434,7 @@ def main():
     prewarm()
     wintools.prewarm_apps()
     threading.Thread(target=REMOTE.loop, daemon=True).start()
+    threading.Thread(target=QUEUE.loop, daemon=True).start()
     headless = "--no-window" in sys.argv
 
     root = tkinter.Tk()
@@ -390,7 +462,7 @@ def main():
                 show_ui()
         if not headless:
             window = ui_window()
-            if running or window or REMOTE.enabled:
+            if running or window or REMOTE.enabled or QUEUE.items:
                 state["missing"] = time.time() + 8
             elif time.time() > state["missing"]:
                 log.info("finestra chiusa: esco")

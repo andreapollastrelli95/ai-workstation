@@ -91,6 +91,7 @@ class Agent:
         self.failed = False
         self.accepting = False
         self.paused = False
+        self.on_stop = lambda: None
         self._idle = 0.0         # tempo in pausa o in attesa dell'utente: non conta nel limite
         self._moves = 0
 
@@ -124,7 +125,7 @@ class Agent:
 
     # --- comandi ---------------------------------------------------------------------------------
     def start(self, request: str = "", resume_id: str = "", module: str = "computer", project=None,
-              economy: bool = False, root: str = "", reply: str = "", remote: bool = False) -> str:
+              economy: bool = False, root: str = "", reply: str = "", remote: bool = False, careful: bool = False) -> str:
         with self.lock:
             if self.running:
                 raise ValueError("C'è già un'attività in corso: premi STOP prima di avviarne un'altra.")
@@ -147,7 +148,7 @@ class Agent:
                 self.task = {"id": time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4], "request": request.strip(),
                              "created": time.strftime("%d/%m/%Y %H:%M"), "events": [], "plan": [], "messages": [],
                              "result": "", "model": "", "actions": 0, "module": module,
-                             "project": int(project) if project else None, "economy": bool(economy), "stage": 0, "parts": [], "root": root, "tainted": False, "remote": bool(remote)}
+                             "project": int(project) if project else None, "economy": bool(economy), "stage": 0, "parts": [], "root": root, "tainted": False, "remote": bool(remote), "careful": bool(careful)}
             STOP.reset()
             self.pending = None
             self.paused = False
@@ -216,6 +217,7 @@ class Agent:
 
     def stop(self, source: str = "pulsante"):
         self.paused = False
+        self.on_stop()
         STOP.trigger()
         self._answer.set()
         if self.running:
@@ -405,8 +407,8 @@ class Agent:
     def _run(self, resumed: bool):
         t = self.task
         cfg = load_config()
-        if t.get("remote") and cfg["mode"] == "autonomo":
-            cfg["mode"] = "normale"  # dal telefono mai autonomia estesa
+        if (t.get("remote") or t.get("careful")) and cfg["mode"] == "autonomo":
+            cfg["mode"] = "normale"  # dal telefono, in coda o a orario: mai autonomia estesa
         autonomous = cfg["mode"] == "autonomo"
         long_goal = autonomous or t.get("module") == "advanced"
         max_actions = int(cfg["max_actions"]) * (2 if long_goal else 1)

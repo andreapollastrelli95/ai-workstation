@@ -106,7 +106,7 @@ tool("services", "Stato dei servizi Windows. Senza filtro elenca quelli automati
 tool("service_control", "Avvia, ferma o riavvia un servizio.", {"name": (S, "nome servizio"), "action": (S, "Start|Stop|Restart")},
      lambda a: wintools.service_control(a["name"], a["action"]), DANGER, lambda a: f"{a['action']} del servizio {a['name']}")
 tool("run_powershell", "Comando PowerShell per ciò che gli altri strumenti non coprono. Preferisci cmdlet Get-*/Test-*; ogni comando che modifica richiede conferma.",
-     {"code": (S, "comando")}, lambda a: powershell(a["code"], timeout=90) or "(nessun output)",
+     {"code": (S, "comando")}, lambda a: powershell(a["code"], timeout=600 if a["code"].lstrip().lower().startswith("winget install") else 90) or "(nessun output)",
      lambda a: safety.classify_powershell(a["code"]), lambda a: "Eseguo un comando di sistema")
 tool("open_app", "Apre un'applicazione installata (es. 'Blocco note', 'Calcolatrice').", {"name": (S, "nome")},
      lambda a: wintools.open_app(a["name"]), WRITE, lambda a: f"Apro {a['name']}")
